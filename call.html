@@ -1,0 +1,35 @@
+<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Saathi Video Call</title>
+<style>body{font:16px system-ui;background:#181225;color:white;max-width:600px;margin:auto;padding:16px}button{font:inherit;background:#8645b8;color:white;border:0;border-radius:10px;padding:12px;margin:5px}video{width:100%;background:#30263d;border-radius:12px}#local{width:32%}#clock{font-size:2rem}a{color:#d9b6ff}</style>
+<h2>Saathi Video Call</h2><p>पहला 1 मिनट फ्री · 50 टोकन में 5 मिनट अतिरिक्त</p><p id="status">कॉल की स्थिति जाँची जा रही है…</p><div id="clock"></div>
+<video id="remote" autoplay playsinline></video><video id="local" autoplay playsinline muted></video>
+<p><button id="accept" hidden>कॉल स्वीकार करें</button><button id="pay" hidden>50 टोकन से 5 मिनट जारी रखें</button><button id="end">कॉल बंद करें</button></p><a href="/wallet" target="_blank">Token Wallet / खरीदें</a> · <a href="/">होम</a>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const cid={{cid|tojson}}, caller={{caller|tojson}}, csrf={{csrf|tojson}};
+const $=id=>document.getElementById(id), base='/call/'+encodeURIComponent(cid);let pc=null,stream=null,last=0,phase='',offered=false,closed=false,queue=[],busy=false,checkout=false;
+async function post(path,data={}){let f=new URLSearchParams({csrf,...data});let r=await fetch(base+path,{method:'POST',body:f});if(!r.ok)throw Error('Request failed ('+r.status+')');return r.json()}
+async function camera(){if(!stream){stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true});$('local').srcObject=stream;}}
+function stop(){if(pc){pc.close();pc=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}$('local').srcObject=null;$('remote').srcObject=null;queue=[];offered=false;}
+async function send(obj){await post('/signal',{payload:JSON.stringify({...obj,phase})})}
+async function peer(ice){if(pc)return;await camera();pc=new RTCPeerConnection({iceServers:ice});let p=pc;stream.getTracks().forEach(t=>p.addTrack(t,stream));p.ontrack=e=>{$('remote').srcObject=e.streams[0]};p.onicecandidate=e=>{if(e.candidate)send({type:'ice',candidate:e.candidate.toJSON()}).catch(()=>{})};}
+async function handle(obj,ice){if(obj.phase!==phase)return;await peer(ice);if(obj.type==='offer'){await pc.setRemoteDescription(obj.sdp);for(let c of queue)await pc.addIceCandidate(c);queue=[];let a=await pc.createAnswer();await pc.setLocalDescription(a);await send({type:'answer',sdp:pc.localDescription.toJSON()});}else if(obj.type==='answer'){await pc.setRemoteDescription(obj.sdp);for(let c of queue)await pc.addIceCandidate(c);queue=[];}else if(obj.type==='ice'){if(pc.remoteDescription)await pc.addIceCandidate(obj.candidate);else queue.push(obj.candidate);}}
+$('accept').onclick=async()=>{try{await camera();await post('/action',{action:'accept'});$('accept').hidden=true;}catch(e){$('status').textContent='कैमरा अनुमति दें या फिर कोशिश करें।';}};
+$('end').onclick=async()=>{try{await post('/action',{action:'end'});}finally{closed=true;stop();$('status').textContent='कॉल बंद हो गई।';$('pay').hidden=true;$('accept').hidden=true;}};
+$('pay').onclick=async()=>{try{await post('/spend');}catch(e){$('status').textContent='टोकन नहीं है या कॉल उपलब्ध नहीं। Wallet में टोकन खरीदें।';}};
+async function tick(){if(closed||busy)return;busy=true;try{let r=await fetch(base+'/state?after='+last);if(!r.ok)throw Error('Call unavailable');let d=await r.json();$('accept').hidden=!(d.state==='invited'&&!caller);$('pay').hidden=!(d.state==='payment'&&caller);$('clock').textContent=d.state==='accepted'?d.remaining+' sec':'';
+if(d.state==='ended'){stop();closed=true;$('status').textContent='कॉल समाप्त।';return;}
+if(d.state==='invited'){$('status').textContent=caller?'दूसरे यूजर की सहमति का इंतजार…':'कॉल स्वीकार करें या बंद करें।';}
+if(d.state==='payment'){stop();phase='';$('status').textContent=caller?'फ्री समय समाप्त। 50 टोकन से 5 मिनट और।':'भुगतान का इंतजार…';}
+if(d.state==='accepted'){
+let next=d.paid?'paid':'free';if(phase!==next){stop();phase=next;}
+$('status').textContent=d.paid?'5 मिनट का अतिरिक्त समय':'कॉल चालू है';if(!d.paid&&d.remaining<=10)$('status').textContent='10 सेकंड या कम बचे हैं।';
+if(caller&&!offered){await camera();await peer(d.ice);if(d.remaining===0)return; // start server timer only after camera permission
+if(!d.paid&&d.remaining===0)return;
+let a=await pc.createOffer();await pc.setLocalDescription(a);await send({type:'offer',sdp:pc.localDescription.toJSON()});offered=true;}
+for(let s of d.signals){await handle(s.payload,d.ice);last=s.id;}
+}
+}catch(e){$('status').textContent='कनेक्शन या कैमरा उपलब्ध नहीं। अनुमति और इंटरनेट जाँचें।';}finally{busy=false;}}
+// Caller starts the clock after accepting; see server start endpoint.
+const originalPost=post;
+async function run(){if(closed)return;try{let r=await fetch(base+'/state?after='+last);if(r.ok){let d=await r.json();if(caller&&d.state==='accepted'&&!d.started){await camera();await post('/action',{action:'start'});}}}catch(e){}await tick();if(!closed)setTimeout(run,1000)}run();
+</script></html>
