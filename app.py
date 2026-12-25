@@ -538,6 +538,7 @@ def admin():
 
 
 # PHOTO UPLOAD: MAXIMUM 10 MB
+
 def read_image_upload(file_storage):
     raw = file_storage.read(10 * 1024 * 1024 + 1)
 
@@ -547,8 +548,24 @@ def read_image_upload(file_storage):
     try:
         im = Image.open(BytesIO(raw))
 
-        if im.format not in ("JPEG", "PNG") or im.width * im.height > 16000000:
-            abort(400, description="केवल JPG या PNG फोटो अपलोड करें।")
+        if im.format not in ("JPEG", "PNG", "WEBP"):
+            abort(400, description="केवल JPG, JPEG, PNG या WEBP फोटो अपलोड करें।")
+
+        if im.width * im.height > 16000000:
+            abort(400, description="फोटो का रिजॉल्यूशन बहुत बड़ा है।")
+
+        im.load()
+        im.thumbnail((1200, 1200))
+        im = im.convert("RGB")
+
+        output = BytesIO()
+        im.save(output, format="JPEG", quality=85)
+
+        return output.getvalue()
+
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        abort(400, description="फोटो सही नहीं है। दूसरी फोटो चुनें।")
+
 
         im.load()
         im.thumbnail((1200, 1200))
