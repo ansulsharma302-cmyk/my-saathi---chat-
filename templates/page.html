@@ -1,20 +1,312 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#7935a5">
+  <title>Saathi Chat</title>
+  <style>
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f5f1fa;color:#241c32;max-width:620px;margin:auto;padding:14px}
+    h1{color:#8439ad;margin:8px 0}
+    h2{font-size:1.2rem;margin:4px 0 12px}
+    section,article{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #2b17400b}
+    input,select,button{font:inherit;padding:12px;border:1px solid #ccc;border-radius:9px;margin:6px 0}
+    input:not([type=checkbox]):not([type=radio]),select,button{width:100%}
+    input[type=file]{background:#faf8fc;width:100%;font-size:.92rem}
+    button,.link{background:#7935a5;color:#fff;border:0;cursor:pointer;padding:12px 14px;border-radius:9px;text-decoration:none;display:inline-block;text-align:center}
+    button.secondary,.link.secondary{background:#eee5f5;color:#542276}
+    a{color:#7935a5}
+    small,.muted{color:#625b6b}
+    .profile-photo{width:120px;height:120px;object-fit:cover;border-radius:50%;display:block;margin:10px auto;border:3px solid #eee5f5}
+    .msg{padding:10px;border-radius:10px;background:#eee6f7;margin:8px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+    .mine{background:#d9f3e8}
+    .notice{padding:10px;border-radius:10px;background:#f2eafa;color:#542276}
+    .error{color:#a21b36}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .actions form{margin:0}
+    .actions button{height:100%}
+    label{display:block;margin:8px 0}
+    .inline{display:inline}
+    .topline{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .topline form{margin:0}
+    .topline button{width:auto}
+    .person{display:flex;align-items:center;gap:12px}
+    .person .profile-photo{width:76px;height:76px;margin:0}
+    .person-info{min-width:0;flex:1}
+    .person-info p{margin:6px 0}
+    .file-help{display:block;margin:3px 0 8px}
+    @media(max-width:380px){.actions{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="topline">
+    <h1>💜 Saathi Chat</h1>
+    {% if user %}
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="secondary" type="submit">Logout</button>
+    </form>
+    {% endif %}
+  </div>
+  <small>18+ • Free chat • Selfie review</small>
 
-<form action="/profile-photo" method="post" enctype="multipart/form-data">
-  {{token()}}
+  {% if page == 'login' %}
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <section>
+      <h2>Login</h2>
+      <form method="post" action="/login">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="mode" value="login">
+        <input type="email" name="email" placeholder="Email" autocomplete="email" required>
+        <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
+        <button type="submit">Login</button>
+      </form>
+    </section>
+    <section>
+      <h2>नई प्रोफाइल बनाएँ</h2>
+      <form method="post" action="/login">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="mode" value="register">
+        <input name="name" placeholder="Display name" maxlength="60" required>
+        <input type="email" name="email" placeholder="Email" autocomplete="email" required>
+        <input type="password" name="password" placeholder="Password (कम से कम 8 अक्षर)" minlength="8" autocomplete="new-password" required>
+        <select name="gender" required>
+          <option value="">Gender चुनें</option>
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+          <option value="Other">Other</option>
+        </select>
+        <label><input type="checkbox" name="adult" value="yes" required> मेरी उम्र 18 वर्ष या उससे अधिक है।</label>
+        <button type="submit">Register</button>
+      </form>
+    </section>
 
-  <label><b>Gallery से फोटो चुनें:</b></label>
-  <input type="file"
-         name="profile_photo"
-         accept="image/jpeg,image/png"
-         required>
+  {% elif page == 'home' %}
+    <section>
+      <h2>नमस्ते, {{ user.name }}</h2>
+      {% if not user.admin %}
+        <div class="actions">
+          <a class="link" href="/wallet">🪙 Token Wallet</a>
+          <a class="link" href="/earnings">💰 Earning Wallet</a>
+        </div>
+      {% endif %}
+    </section>
 
-  <p><b>या Camera से नई फोटो लें:</b></p>
-  <input type="file"
-         name="camera_photo"
-         accept="image/jpeg,image/png"
-         capture="user"
-         id="cameraPhoto">
+    {% if user.admin %}
+      <section>
+        <h2>Admin</h2>
+        <p><a class="link" href="/admin">Admin Panel</a></p>
+        <p><a class="link secondary" href="/admin/withdrawals">Withdrawal Requests</a></p>
+      </section>
 
-  <small>JPG/PNG, अधिकतम 5 MB.</small>
-  <button type="submit">Upload Profile Photo</button>
-</form>
+    {% elif not user.verified %}
+      <section>
+        <h2>1. Profile Photo</h2>
+        {% if profile_photo %}
+          <img class="profile-photo" src="/profile-photo/{{ user.id }}" alt="आपकी Profile Photo">
+          <p class="notice">आपकी Profile Photo अपलोड हो गई है।</p>
+          <p class="muted">Selfie Verification नीचे से करें।</p>
+          <h3>फोटो बदलना चाहते हैं?</h3>
+        {% else %}
+          <p>पहले अपनी Profile Photo अपलोड करें। आप Gallery या Camera में से चुन सकते हैं।</p>
+        {% endif %}
+
+        <div class="actions">
+          <form action="/profile-photo" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="file" name="profile_photo" accept="image/jpeg,image/png" required>
+            <small class="file-help">Gallery से फोटो चुनें</small>
+            <button type="submit">🖼️ Gallery से Upload</button>
+          </form>
+          <form action="/profile-photo" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="file" name="profile_photo" accept="image/jpeg,image/png" capture="user" required>
+            <small class="file-help">Camera से नई फोटो लें</small>
+            <button type="submit">📷 Camera से Upload</button>
+          </form>
+        </div>
+        <small class="file-help">केवल JPG या PNG फोटो, अधिकतम 5 MB। Camera विकल्प फोन/ब्राउज़र के अनुसार खुलेगा।</small>
+      </section>
+
+      {% if profile_photo %}
+      <section>
+        <h2>2. Selfie Verification</h2>
+        {% if selfie and selfie.status == 'pending' %}
+          <p class="notice">आपकी Selfie Admin Review के लिए भेज दी गई है। कृपया इंतजार करें।</p>
+        {% else %}
+          {% if selfie and selfie.status == 'rejected' %}
+            <p class="error">आपकी पिछली Selfie Reject हुई है। कृपया नई Selfie भेजें।</p>
+          {% endif %}
+          <p>Gallery से Selfie चुनें या Camera से नई Selfie लें।</p>
+          <div class="actions">
+            <form action="/selfie" method="post" enctype="multipart/form-data">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <label><input type="checkbox" name="consent" value="yes" required> मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।</label>
+              <input type="file" name="selfie" accept="image/jpeg,image/png" required>
+              <small class="file-help">Gallery से Selfie</small>
+              <button type="submit">🖼️ Gallery से भेजें</button>
+            </form>
+            <form action="/selfie" method="post" enctype="multipart/form-data">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <label><input type="checkbox" name="consent" value="yes" required> मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।</label>
+              <input type="file" name="selfie" accept="image/jpeg,image/png" capture="user" required>
+              <small class="file-help">Camera से Selfie</small>
+              <button type="submit">📷 Camera से भेजें</button>
+            </form>
+          </div>
+          
+          <small class="file-help">JPG/PNG, अधिकतम 5 MB। आपकी Selfie Admin की जाँच के लिए जाएगी।</small>
+        {% endif %}
+      </section>
+      {% endif %}
+
+    {% else %}
+      <section>
+        <h2>Verified Profiles 🔵</h2>
+        <div id="incoming"></div>
+        {% if user.adult_verified %}
+        <script>
+          setInterval(async function(){
+            try {
+              const response = await fetch("/incoming");
+              if (!response.ok) return;
+              const data = await response.json();
+              const box = document.getElementById("incoming");
+              box.replaceChildren();
+              for (const call of data.calls) {
+                const link = document.createElement("a");
+                link.href = "/call/" + encodeURIComponent(call.id);
+                link.textContent = "Incoming video call: " + call.name + " — Open";
+                box.append(link, document.createElement("br"));
+              }
+            } catch (e) {}
+          }, 3000);
+        </script>
+        {% endif %}
+
+        {% for p in people %}
+          <article>
+            <div class="person">
+              {% if p.profile_photo %}
+                <img class="profile-photo" src="/profile-photo/{{ p.id }}" alt="Profile Photo">
+              {% endif %}
+              <div class="person-info">
+                <b>{{ p.name }} 🔵</b>
+                <p>{{ p.gender }}</p>
+                <a class="link" href="/chat/{{ p.id }}">Chat</a>
+                {% if user.adult_verified %}
+                  <form action="/call/invite/{{ p.id }}" method="post">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <button type="submit">Video Call</button>
+                  </form>
+                {% endif %}
+              </div>
+            </div>
+          </article>
+        {% else %}
+          <p>अभी कोई अन्य Verified Profile उपलब्ध नहीं है।</p>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+  {% elif page == 'chat' %}
+    <p><a href="/">← वापस</a></p>
+    <section>
+      <h2>{{ p.name }} 🔵</h2>
+      <small>मोबाइल नंबर और संपर्क लिंक शेयर करना मना है।</small>
+      {% if warning %}<p class="error" role="alert">{{ warning }}</p>{% endif %}
+      {% if user.adult_verified %}
+        <form action="/call/invite/{{ p.id }}" method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Video Call</button>
+        </form>
+      {% endif %}
+      {% for m in msgs %}
+        <div class="msg {% if m.sender == user.id %}mine{% endif %}">
+          <small>{% if m.sender == user.id %}आप{% else %}{{ p.name }}{% endif %}</small><br>
+          {{ m.body }}
+        </div>
+      {% else %}
+        <p class="muted">अभी कोई मैसेज नहीं है।</p>
+      {% endfor %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="body" placeholder="Message लिखें" maxlength="2000" required autocomplete="off">
+        <button type="submit">Send</button>
+      </form>
+      <a href="/chat/{{ p.id }}">मैसेज Refresh करें</a>
+    </section>
+    <section>
+      <form action="/block/{{ p.id }}" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="secondary" type="submit">Block</button>
+      </form>
+      <form action="/report/{{ p.id }}" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="reason" placeholder="Report करने का कारण" maxlength="500" required>
+        <button type="submit">Report</button>
+      </form>
+    </section>
+
+  {% elif page == 'admin' %}
+    <p><a href="/">← Home</a> · <a href="/admin/withdrawals">Withdrawal Requests</a></p>
+    <section>
+      <h2>Admin Panel</h2>
+      <p class="notice">पहचान और उम्र की स्वतंत्र जाँच के बाद ही Approve करें। केवल Selfie Approve करने से उम्र सत्यापित नहीं होती।</p>
+    </section>
+    {% for p in users %}
+      <article>
+        <b>{{ p.name }}</b> · {{ p.gender }}
+        <p>{{ p.email }}</p>
+        {% if p.profile_photo %}
+          <img class="profile-photo" src="/admin/profile-photo/{{ p.id }}" alt="Profile Photo">
+        {% else %}
+          <p class="muted">Profile Photo नहीं है।</p>
+        {% endif %}
+        <small>Verified: {{ p.verified }} | Banned: {{ p.banned }} | Age 18+ verified: {{ p.adult_verified }}</small>
+        <p>Selfie Status: {{ p.selfie_status or 'Not submitted' }}</p>
+        {% if p.selfie_status == 'pending' %}
+          <img src="/admin/selfie/{{ p.id }}" alt="Pending Selfie" style="max-width:100%;max-height:300px;border-radius:12px">
+        {% endif %}
+        <form method="post" action="/admin">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="uid" value="{{ p.id }}">
+          {% if p.selfie_status == 'pending' %}
+            <button type="submit" name="action" value="verify">Approve Selfie</button>
+            <button class="secondary" type="submit" name="action" value="reject">Reject Selfie</button>
+          {% endif %}
+          <button type="submit" name="action" value="adult_verify">18+ जाँच के बाद Approve</button>
+          <button class="secondary" type="submit" name="action" value="adult_revoke">Revoke 18+</button>
+          <button class="secondary" type="submit" name="action" value="unverify">Unverify</button>
+          <button class="secondary" type="submit" name="action" value="ban">Ban User</button>
+        </form>
+      </article>
+    {% endfor %}
+
+    <section>
+      <h2>Reports — समीक्षा</h2>
+      {% for r in reports %}
+        <article>
+          <b>Report #{{ r.id }} · {{ r.status }}</b>
+          <p>रिपोर्ट करने वाला: {{ r.reporter_name }} (ID {{ r.uid }})</p>
+          <p>रिपोर्ट की गई ID: {{ r.target_name }} (ID {{ r.other }})</p>
+          <p>कारण: {{ r.reason }}</p>
+          {% if r.status == 'pending' %}
+            <form method="post" action="/admin">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="rid" value="{{ r.id }}">
+              <button type="submit" name="action" value="report_ban">जाँच के बाद Ban करें</button>
+              <button class="secondary" type="submit" name="action" value="report_dismiss">Dismiss Report</button>
+            </form>
+          {% endif %}
+        </article>
+      {% else %}
+        <p>कोई Report नहीं है।</p>
+      {% endfor %}
+    </section>
+  {% else %}
+    <section><p>यह पेज उपलब्ध नहीं है। <a href="/">Home पर जाएँ</a></p></section>
+  {% endif %}
+</body>
+</html>
