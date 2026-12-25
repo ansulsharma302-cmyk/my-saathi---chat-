@@ -17,7 +17,8 @@ def close(e):
  if 'db' in g: g.db.close()
 with app.app_context():
  db().executescript('''CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, pw TEXT NOT NULL, gender TEXT NOT NULL, verified INTEGER DEFAULT 0, banned INTEGER DEFAULT 0, admin INTEGER DEFAULT 0);
- CREATE TABLE IF NOT EXISTS selfies(uid INTEGER PRIMARY KEY, image BLOB, status TEXT NOT NULL, submitted TEXT DEFAULT CURRENT_TIMESTAMP);
+ CREATE TABLE IF NOT EXISTS profile_photos(uid INTEGER PRIMARY KEY, image BLOB NOT NULL, updated TEXT DEFAULT CURRENT_TIMESTAMP);
+  CREATE TABLE IF NOT EXISTS selfies(uid INTEGER PRIMARY KEY, image BLOB, status TEXT NOT NULL, submitted TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, sender INTEGER, receiver INTEGER, body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS blocks(uid INTEGER, other INTEGER, PRIMARY KEY(uid,other));
  CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, uid INTEGER, other INTEGER, reason TEXT);
@@ -25,7 +26,7 @@ with app.app_context():
  cols={r['name'] for r in db().execute('PRAGMA table_info(reports)')}
  if 'status' not in cols: db().execute("ALTER TABLE reports ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
  if 'reviewed' not in cols: db().execute('ALTER TABLE reports ADD COLUMN reviewed TEXT')
- db().execute("UPDATE users SET verified=0 WHERE admin=0 AND id NOT IN (SELECT uid FROM selfies WHERE status='approved')"); db().commit()
+ db().execute("UPDATE users SET verified=0 WHERE admin=0 AND (id NOT IN (SELECT uid FROM selfies WHERE status='approved') OR id NOT IN (SELECT uid FROM profile_photos))"); db().commit()
  email=os.environ.get('ADMIN_EMAIL'); pw=os.environ.get('ADMIN_PASSWORD')
  if email and pw:
   db().execute('INSERT OR IGNORE INTO users(name,email,pw,gender,verified,admin) VALUES(?,?,?,?,1,1)',('Admin',email.lower(),generate_password_hash(pw),'Admin')); db().commit()
@@ -43,7 +44,8 @@ def home():
  if not u: return redirect('/login')
  people=db().execute('SELECT id,name,gender FROM users WHERE verified=1 AND banned=0 AND admin=0 AND id<>? AND id NOT IN (SELECT other FROM blocks WHERE uid=?) AND id NOT IN (SELECT uid FROM blocks WHERE other=?)',(u['id'],)*3).fetchall() if u['verified'] else []
  selfie=db().execute('SELECT status FROM selfies WHERE uid=?',(u['id'],)).fetchone()
- return render_template('page.html',page='home',people=people,selfie=selfie)
+ profile_photo=db().execute('SELECT 1 FROM profile_photos WHERE uid=?',(u['id'],)).fetchone()
+ return render_template('page.html',page='home',people=people,selfie=selfie,profile_photo=bool(profile_photo))
 @app.route('/login',methods=['GET','POST'])
 def login():
  error=''
@@ -111,7 +113,7 @@ def admin():
   elif action=='verify':
    pending=db().execute("SELECT 1 FROM selfies WHERE uid=? AND status='pending' AND image IS NOT NULL",(uid,)).fetchone()
    if not pending: abort(400)
-   db().execute('UPDATE users SET verified=1 WHERE id=? AND admin=0 AND banned=0',(uid,))
+   db().execute('UPDATE users SET verified=1 WHERE id=? AND admin=0 AND banned=0 AND id IN (SELECT uid FROM profile_photos)',(uid,))
    db().execute("UPDATE selfies SET status='approved',image=NULL WHERE uid=?",(uid,))
   elif action=='reject':
    db().execute("UPDATE selfies SET status='rejected',image=NULL WHERE uid=?",(uid,))
@@ -121,11 +123,49 @@ def admin():
   elif action=='ban': db().execute('UPDATE users SET banned=1 WHERE id=? AND admin=0',(uid,))
   elif action=='unverify': db().execute('UPDATE users SET verified=0 WHERE id=? AND admin=0',(uid,))
   db().commit(); return redirect('/admin')
- return render_template('page.html',page='admin',users=db().execute('SELECT users.*, s.status AS selfie_status FROM users LEFT JOIN selfies AS s ON users.id=s.uid WHERE admin=0').fetchall(),reports=db().execute("SELECT r.*, u.name AS reporter_name, p.name AS target_name FROM reports r LEFT JOIN users u ON u.id=r.uid LEFT JOIN users p ON p.id=r.other ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC").fetchall())
+ return render_template('page.html',page='admin',users=db().execute('SELECT users.*, s.status AS selfie_status, CASE WHEN p.uid IS NULL THEN 0 ELSE 1 END AS has_profile_photo FROM users LEFT JOIN selfies AS s ON users.id=s.uid LEFT JOIN profile_photos AS p ON users.id=p.uid WHERE admin=0').fetchall(),reports=db().execute("SELECT r.*, u.name AS reporter_name, p.name AS target_name FROM reports r LEFT JOIN users u ON u.id=r.uid LEFT JOIN users p ON p.id=r.other ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC").fetchall())
+@app.post('/profile-photo')
+def profile_photo_upload():
+ u=me()
+ if not u or u['admin'] or u['verified']: abort(403)
+ f=request.files.get('profile_photo')
+ if not f: abort(400)
+ raw=f.read(5*1024*1024+1)
+ if not raw or len(raw)>5*1024*1024: abort(400)
+ try:
+  im=Image.open(BytesIO(raw))
+  if im.format not in ('JPEG','PNG') or im.width*im.height>16000000: abort(400)
+  im.load(); im.thumbnail((1200,1200)); im=im.convert('RGB')
+  out=BytesIO(); im.save(out,format='JPEG',quality=85)
+ except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombError): abort(400)
+ db().execute("INSERT INTO profile_photos(uid,image) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET image=excluded.image,updated=CURRENT_TIMESTAMP",(u['id'],out.getvalue()))
+ db().execute("UPDATE users SET verified=0 WHERE id=? AND admin=0",(u['id'],))
+ db().execute("UPDATE selfies SET status='rejected',image=NULL WHERE uid=? AND status='approved'",(u['id'],))
+ db().commit()
+ return redirect('/')
+
+@app.get('/profile-photo/<int:uid>')
+def view_profile_photo(uid):
+ r=db().execute('SELECT image FROM profile_photos WHERE uid=?',(uid,)).fetchone()
+ if not r or not r['image']: abort(404)
+ viewer=me()
+ owner=db().execute('SELECT verified,banned FROM users WHERE id=? AND admin=0',(uid,)).fetchone()
+ if not owner or owner['banned'] or (not owner['verified'] and (not viewer or not viewer['admin'])): abort(403)
+ return Response(r['image'],mimetype='image/jpeg',headers={'Cache-Control':'no-store'})
+
+@app.get('/admin/profile-photo/<int:uid>')
+def admin_profile_photo(uid):
+ u=me()
+ if not u or not u['admin']: abort(403)
+ r=db().execute('SELECT image FROM profile_photos WHERE uid=?',(uid,)).fetchone()
+ if not r or not r['image']: abort(404)
+ return Response(r['image'],mimetype='image/jpeg',headers={'Cache-Control':'no-store'})
+
 @app.post('/selfie')
 def selfie_upload():
  u=me()
  if not u or u['admin'] or u['verified']: abort(403)
+ if not db().execute('SELECT 1 FROM profile_photos WHERE uid=?',(u['id'],)).fetchone(): abort(400,description='पहले प्रोफाइल फोटो अपलोड करें।')
  if not request.form.get('consent'): abort(400)
  f=request.files.get('selfie')
  if not f: abort(400)
