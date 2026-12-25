@@ -37,9 +37,10 @@ Image.MAX_IMAGE_PIXELS = 80000000
 
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(DB)
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys=ON")
+        g.db = psycopg.connect(
+            DATABASE_URL,
+            row_factory=dict_row
+        )
     return g.db
 
 
