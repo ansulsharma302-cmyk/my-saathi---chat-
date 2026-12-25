@@ -11,8 +11,6 @@ import base64
 import hmac
 import hashlib
 import warnings
-import smtplib
-from email.message import EmailMessage
 
 from io import BytesIO
 from flask import Flask, request, session, redirect, render_template, abort, g, Response
@@ -21,6 +19,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -32,7 +31,6 @@ if os.environ.get("HTTPS") == "1":
 
 DB = os.path.join(os.path.dirname(__file__), "chat.db")
 
-# Pillow safety limit. Large phone photos are resized before saving.
 Image.MAX_IMAGE_PIXELS = 80000000
 
 
@@ -50,7 +48,7 @@ def close_db(error):
         g.db.close()
 
 
-# Database tables and safe upgrades
+# Database tables
 with app.app_context():
     d = db()
     d.executescript("""
@@ -161,19 +159,31 @@ with app.app_context():
     );
     """)
 
-    user_cols = {r["name"] for r in d.execute("PRAGMA table_info(users)")}
+    user_cols = {
+        r["name"] for r in d.execute("PRAGMA table_info(users)")
+    }
     if "adult_verified" not in user_cols:
-        d.execute("ALTER TABLE users ADD COLUMN adult_verified INTEGER NOT NULL DEFAULT 0")
+        d.execute(
+            "ALTER TABLE users ADD COLUMN adult_verified INTEGER NOT NULL DEFAULT 0"
+        )
 
-    report_cols = {r["name"] for r in d.execute("PRAGMA table_info(reports)")}
+    report_cols = {
+        r["name"] for r in d.execute("PRAGMA table_info(reports)")
+    }
     if "status" not in report_cols:
-        d.execute("ALTER TABLE reports ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
+        d.execute(
+            "ALTER TABLE reports ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'"
+        )
     if "reviewed" not in report_cols:
         d.execute("ALTER TABLE reports ADD COLUMN reviewed TEXT")
 
-    withdrawal_cols = {r["name"] for r in d.execute("PRAGMA table_info(withdrawals)")}
+    withdrawal_cols = {
+        r["name"] for r in d.execute("PRAGMA table_info(withdrawals)")
+    }
     if "upi_id" not in withdrawal_cols:
-        d.execute("ALTER TABLE withdrawals ADD COLUMN upi_id TEXT NOT NULL DEFAULT ''")
+        d.execute(
+            "ALTER TABLE withdrawals ADD COLUMN upi_id TEXT NOT NULL DEFAULT ''"
+        )
 
     d.execute("""
         UPDATE users SET verified=0
@@ -193,8 +203,12 @@ with app.app_context():
             """INSERT OR IGNORE INTO users
                (name,email,pw,gender,verified,admin,adult_verified)
                VALUES(?,?,?,?,1,1,1)""",
-            ("Admin", admin_email.lower(),
-             generate_password_hash(admin_password), "Admin")
+            (
+                "Admin",
+                admin_email.lower(),
+                generate_password_hash(admin_password),
+                "Admin"
+            )
         )
         d.commit()
 
@@ -247,13 +261,21 @@ def home():
     if u["verified"]:
         people = db().execute("""
             SELECT users.id, users.name, users.gender,
-                   CASE WHEN profile_photos.uid IS NULL THEN 0 ELSE 1 END AS profile_photo
+                   CASE WHEN profile_photos.uid IS NULL
+                        THEN 0 ELSE 1 END AS profile_photo
             FROM users
-            LEFT JOIN profile_photos ON profile_photos.uid=users.id
-            WHERE users.verified=1 AND users.banned=0 AND users.admin=0
+            LEFT JOIN profile_photos
+                ON profile_photos.uid=users.id
+            WHERE users.verified=1
+              AND users.banned=0
+              AND users.admin=0
               AND users.id<>?
-              AND users.id NOT IN (SELECT other FROM blocks WHERE uid=?)
-              AND users.id NOT IN (SELECT uid FROM blocks WHERE other=?)
+              AND users.id NOT IN (
+                  SELECT other FROM blocks WHERE uid=?
+              )
+              AND users.id NOT IN (
+                  SELECT uid FROM blocks WHERE other=?
+              )
         """, (u["id"], u["id"], u["id"])).fetchall()
 
     selfie = db().execute(
@@ -295,12 +317,20 @@ def login():
                     or len(password) < 8
                     or gender not in ("Male", "Female", "Other")
                     or not request.form.get("adult")):
-                error = "सभी जानकारी सही भरें, पासवर्ड कम से कम 8 अक्षर का हो और उम्र 18+ हो।"
+                error = (
+                    "सभी जानकारी सही भरें, पासवर्ड कम से कम "
+                    "8 अक्षर का हो और उम्र 18+ हो।"
+                )
             else:
                 try:
                     cur = db().execute(
                         "INSERT INTO users(name,email,pw,gender) VALUES(?,?,?,?)",
-                        (name, email, generate_password_hash(password), gender)
+                        (
+                            name,
+                            email,
+                            generate_password_hash(password),
+                            gender
+                        )
                     )
                     db().commit()
                     session.clear()
@@ -325,39 +355,55 @@ def login():
     return render_template("page.html", page="login", error=error)
 
 
+# RESEND EMAIL API - UPDATED
 def send_password_otp(to_email, otp):
-    """Send a short-lived password reset OTP using Gmail SMTP settings."""
-    mail_user = os.environ.get("MAIL_USERNAME", "").strip()
-    mail_password = os.environ.get("MAIL_PASSWORD", "").strip()
-    mail_server = os.environ.get("MAIL_SERVER", "smtp.gmail.com").strip()
-    mail_port = int(os.environ.get("MAIL_PORT", "587"))
-    mail_from = os.environ.get("MAIL_FROM", mail_user).strip()
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
 
-    if not mail_user or not mail_password or not mail_from:
-        raise RuntimeError("Email service is not configured")
+    if not api_key:
+        raise RuntimeError("Resend API key is missing")
 
-    message = EmailMessage()
-    message["Subject"] = "Saathi Chat - Password Reset OTP"
-    message["From"] = mail_from
-    message["To"] = to_email
-    message.set_content(
-        "Saathi Chat password reset\n\n"
-        f"Your OTP is: {otp}\n\n"
-        "This OTP is valid for 10 minutes. Do not share it with anyone. "
-        "If you did not request this, ignore this email."
+    sender = os.environ.get(
+        "RESEND_FROM",
+        "Saathi Chat <onboarding@resend.dev>"
+    ).strip()
+
+    payload = {
+        "from": sender,
+        "to": [to_email],
+        "subject": "Saathi Chat - Password Reset OTP",
+        "text": (
+            "Saathi Chat Password Reset\n\n"
+            f"Your OTP is: {otp}\n\n"
+            "This OTP is valid for 10 minutes.\n"
+            "Do not share this OTP with anyone.\n"
+            "If you did not request it, ignore this email."
+        )
+    }
+
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + api_key,
+            "Content-Type": "application/json",
+            "User-Agent": "SaathiChat/1.0"
+        },
+        method="POST"
     )
 
-    if mail_port == 465:
-        with smtplib.SMTP_SSL(mail_server, mail_port, timeout=15) as smtp:
-            smtp.login(mail_user, mail_password)
-            smtp.send_message(message)
-    else:
-        with smtplib.SMTP(mail_server, mail_port, timeout=15) as smtp:
-            smtp.ehlo()
-            smtp.starttls()
-            smtp.ehlo()
-            smtp.login(mail_user, mail_password)
-            smtp.send_message(message)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            response.read()
+
+    except urllib.error.HTTPError as exc:
+        app.logger.error(
+            "Resend email failed: HTTP %s", exc.code
+        )
+        raise RuntimeError("Email delivery failed") from None
+
+    except (urllib.error.URLError, TimeoutError):
+        app.logger.error("Resend connection failed")
+        raise RuntimeError("Email connection failed") from None
 
 
 @app.route("/forgot-password", methods=["GET", "POST"])
@@ -368,44 +414,74 @@ def forgot_password():
 
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
+
+        if (not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
+                or len(email) > 254):
             error = "कृपया सही Email ID डालें।"
+
         else:
             user_row = db().execute(
-                "SELECT id FROM users WHERE email=? AND banned=0", (email,)
+                "SELECT id FROM users WHERE email=? AND banned=0",
+                (email,)
             ).fetchone()
-            # Same response for registered and unregistered addresses.
-            notice = "यदि यह Email ID Saathi Chat पर रजिस्टर्ड है, तो OTP भेज दिया गया है।"
+
+            notice = (
+                "यदि यह Email ID Saathi Chat पर रजिस्टर्ड है, "
+                "तो OTP भेज दिया गया है।"
+            )
             otp_sent = True
             session["pw_reset_email"] = email
 
             if user_row:
                 previous = db().execute(
-                    "SELECT created FROM password_resets WHERE email=?", (email,)
+                    "SELECT created FROM password_resets WHERE email=?",
+                    (email,)
                 ).fetchone()
+
                 if previous and time.time() - previous["created"] < 60:
-                    pass  # Avoid repeatedly sending OTPs.
+                    pass
                 else:
                     otp = f"{secrets.randbelow(1000000):06d}"
+
                     db().execute(
-                        "INSERT INTO password_resets(email,otp_hash,expires,attempts,created) "
-                        "VALUES(?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET "
-                        "otp_hash=excluded.otp_hash, expires=excluded.expires, "
+                        "INSERT INTO password_resets"
+                        "(email,otp_hash,expires,attempts,created) "
+                        "VALUES(?,?,?,0,?) "
+                        "ON CONFLICT(email) DO UPDATE SET "
+                        "otp_hash=excluded.otp_hash, "
+                        "expires=excluded.expires, "
                         "attempts=0, created=excluded.created",
-                        (email, generate_password_hash(otp), time.time() + 600, time.time())
+                        (
+                            email,
+                            generate_password_hash(otp),
+                            time.time() + 600,
+                            time.time()
+                        )
                     )
                     db().commit()
+
                     try:
                         send_password_otp(email, otp)
+
                     except Exception:
-                        db().execute("DELETE FROM password_resets WHERE email=?", (email,))
+                        db().execute(
+                            "DELETE FROM password_resets WHERE email=?",
+                            (email,)
+                        )
                         db().commit()
                         session.pop("pw_reset_email", None)
                         otp_sent = False
-                        notice = "अभी Email नहीं भेज पाए। कृपया बाद में फिर कोशिश करें।"
+                        notice = (
+                            "अभी Email नहीं भेज पाए। "
+                            "कृपया बाद में फिर कोशिश करें।"
+                        )
 
     return render_template(
-        "page.html", page="forgot", error=error, notice=notice, otp_sent=otp_sent
+        "page.html",
+        page="forgot",
+        error=error,
+        notice=notice,
+        otp_sent=otp_sent
     )
 
 
@@ -418,43 +494,65 @@ def reset_password():
 
     def show_error(message):
         return render_template(
-            "page.html", page="forgot", error=message, otp_sent=True
+            "page.html",
+            page="forgot",
+            error=message,
+            otp_sent=True
         )
 
     if not email:
         return render_template(
-            "page.html", page="forgot", error="पहले OTP मंगवाएँ।", otp_sent=False
+            "page.html",
+            page="forgot",
+            error="पहले OTP मंगवाएँ।",
+            otp_sent=False
         ), 400
 
     if len(new_password) < 8:
-        return show_error("नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए।")
+        return show_error(
+            "नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए।"
+        )
+
     if new_password != confirm_password:
         return show_error("दोनों पासवर्ड एक जैसे नहीं हैं।")
 
     reset_row = db().execute(
-        "SELECT * FROM password_resets WHERE email=?", (email,)
+        "SELECT * FROM password_resets WHERE email=?",
+        (email,)
     ).fetchone()
 
     if (not reset_row or reset_row["expires"] < time.time()
             or reset_row["attempts"] >= 5
             or not otp.isdigit() or len(otp) != 6
             or not check_password_hash(reset_row["otp_hash"], otp)):
-        if reset_row and reset_row["expires"] >= time.time() and reset_row["attempts"] < 5:
+
+        if (reset_row and reset_row["expires"] >= time.time()
+                and reset_row["attempts"] < 5):
             db().execute(
-                "UPDATE password_resets SET attempts=attempts+1 WHERE email=?", (email,)
+                "UPDATE password_resets SET attempts=attempts+1 WHERE email=?",
+                (email,)
             )
             db().commit()
-        return show_error("OTP गलत या Expire हो गया है। नया OTP मंगवाएँ।")
+
+        return show_error(
+            "OTP गलत या Expire हो गया है। नया OTP मंगवाएँ।"
+        )
 
     db().execute(
         "UPDATE users SET pw=? WHERE email=? AND banned=0",
         (generate_password_hash(new_password), email)
     )
-    db().execute("DELETE FROM password_resets WHERE email=?", (email,))
+    db().execute(
+        "DELETE FROM password_resets WHERE email=?",
+        (email,)
+    )
     db().commit()
     session.pop("pw_reset_email", None)
+
     return render_template(
-        "page.html", page="login", error="पासवर्ड सफलतापूर्वक बदल गया। अब Login करें।"
+        "page.html",
+        page="login",
+        error="पासवर्ड सफलतापूर्वक बदल गया। अब Login करें।"
     )
 
 
@@ -474,7 +572,8 @@ def partner(uid):
 
     if (not u or not u["verified"] or not p or u["id"] == uid
             or db().execute(
-                "SELECT 1 FROM blocks WHERE (uid=? AND other=?) OR (uid=? AND other=?)",
+                "SELECT 1 FROM blocks WHERE "
+                "(uid=? AND other=?) OR (uid=? AND other=?)",
                 (u["id"], uid, uid, u["id"])
             ).fetchone()):
         abort(403)
@@ -512,7 +611,10 @@ def chat(uid):
         body = request.form.get("body", "").strip()
 
         if contact_sharing(body):
-            warning = "मोबाइल नंबर या संपर्क लिंक शेयर करना मना है। मैसेज बदलें।"
+            warning = (
+                "मोबाइल नंबर या संपर्क लिंक शेयर करना मना है। "
+                "मैसेज बदलें।"
+            )
 
         elif body and len(body) <= 2000:
             db().execute(
@@ -524,7 +626,8 @@ def chat(uid):
 
     msgs = db().execute("""
         SELECT * FROM messages
-        WHERE (sender=? AND receiver=?) OR (sender=? AND receiver=?)
+        WHERE (sender=? AND receiver=?)
+           OR (sender=? AND receiver=?)
         ORDER BY id DESC LIMIT 100
     """, (u["id"], uid, uid, u["id"])).fetchall()[::-1]
 
@@ -546,14 +649,12 @@ def block(uid):
         (u["id"], uid)
     )
     db().commit()
-
     return redirect("/")
 
 
 @app.post("/report/<int:uid>")
 def report(uid):
     u, p = partner(uid)
-
     reason = request.form.get("reason", "").strip()[:500]
 
     if reason:
@@ -596,7 +697,10 @@ def admin():
 
             db().execute(
                 "UPDATE reports SET status=?, reviewed=CURRENT_TIMESTAMP WHERE id=?",
-                ("banned" if action == "report_ban" else "dismissed", rid)
+                (
+                    "banned" if action == "report_ban" else "dismissed",
+                    rid
+                )
             )
 
         elif action == "verify":
@@ -624,17 +728,16 @@ def admin():
                 "UPDATE selfies SET status='rejected',image=NULL WHERE uid=?",
                 (uid,)
             )
-
             db().execute(
                 "UPDATE users SET verified=0 WHERE id=? AND admin=0",
                 (uid,)
             )
 
         elif action == "adult_verify":
-            db().execute(
-                "UPDATE users SET adult_verified=1 WHERE id=? AND admin=0 AND verified=1 AND banned=0",
-                (uid,)
-            )
+            db().execute("""
+                UPDATE users SET adult_verified=1
+                WHERE id=? AND admin=0 AND verified=1 AND banned=0
+            """, (uid,))
 
         elif action == "adult_revoke":
             db().execute(
@@ -672,7 +775,8 @@ def admin():
         FROM reports r
         LEFT JOIN users u ON u.id=r.uid
         LEFT JOIN users p ON p.id=r.other
-        ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC
+        ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,
+                 r.id DESC
     """).fetchall()
 
     return render_template(
@@ -683,7 +787,7 @@ def admin():
     )
 
 
-# PHOTO UPLOAD: accept JPG, PNG and WEBP; resize large images automatically.
+# Photo uploads
 MAX_PHOTO_SIZE = 10 * 1024 * 1024
 
 
@@ -697,33 +801,31 @@ def read_image_upload(file_storage):
         abort(400, description="फोटो 10 MB से छोटी होनी चाहिए।")
 
     try:
-        # Some very large images trigger a Pillow warning. They are resized
-        # after loading; Pillow's hard decompression-bomb limit still applies.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-
             im = Image.open(BytesIO(raw))
 
             if im.format not in ("JPEG", "PNG", "WEBP"):
-                abort(400, description="केवल JPG, JPEG, PNG या WEBP फोटो अपलोड करें।")
+                abort(
+                    400,
+                    description="केवल JPG, JPEG, PNG या WEBP फोटो अपलोड करें।"
+                )
 
             im.load()
-
-            # Apply the orientation saved by mobile camera apps.
             im = ImageOps.exif_transpose(im)
 
-            # Flatten transparent PNG/WEBP onto a white background.
             if im.mode in ("RGBA", "LA") or (
                 im.mode == "P" and "transparency" in im.info
             ):
                 rgba = im.convert("RGBA")
-                background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                background = Image.new(
+                    "RGBA", rgba.size, (255, 255, 255, 255)
+                )
                 background.alpha_composite(rgba)
                 im = background.convert("RGB")
             else:
                 im = im.convert("RGB")
 
-            # Resize before storing so large phone-camera dimensions are accepted.
             im.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
 
             output = BytesIO()
@@ -736,7 +838,10 @@ def read_image_upload(file_storage):
         ValueError,
         Image.DecompressionBombError
     ):
-        abort(400, description="फोटो सही नहीं है। दूसरी JPG, JPEG या PNG फोटो चुनें।")
+        abort(
+            400,
+            description="फोटो सही नहीं है। दूसरी JPG, JPEG या PNG फोटो चुनें।"
+        )
 
 
 @app.post("/profile-photo")
@@ -755,12 +860,12 @@ def profile_photo_upload():
         abort(400, description="Gallery या Camera से फोटो चुनें।")
 
     image_data = read_image_upload(photo)
-
     d = db()
 
     d.execute("""
         INSERT INTO profile_photos(uid,image) VALUES(?,?)
-        ON CONFLICT(uid) DO UPDATE SET image=excluded.image, updated=CURRENT_TIMESTAMP
+        ON CONFLICT(uid) DO UPDATE SET
+            image=excluded.image, updated=CURRENT_TIMESTAMP
     """, (u["id"], image_data))
 
     d.execute(
@@ -774,7 +879,6 @@ def profile_photo_upload():
     """, (u["id"],))
 
     d.commit()
-
     return redirect("/")
 
 
@@ -855,11 +959,12 @@ def selfie_upload():
     db().execute("""
         INSERT INTO selfies(uid,image,status) VALUES(?,?,'pending')
         ON CONFLICT(uid) DO UPDATE SET
-          image=excluded.image, status='pending', submitted=CURRENT_TIMESTAMP
+          image=excluded.image,
+          status='pending',
+          submitted=CURRENT_TIMESTAMP
     """, (u["id"], image_data))
 
     db().commit()
-
     return redirect("/")
 
 
@@ -897,7 +1002,9 @@ def call_for(call_id):
         (call_id,)
     ).fetchone()
 
-    if not call_row or u["id"] not in (call_row["caller"], call_row["callee"]):
+    if not call_row or u["id"] not in (
+        call_row["caller"], call_row["callee"]
+    ):
         abort(404)
 
     other_id = (
@@ -949,12 +1056,12 @@ def invite_call(uid):
     call_id = secrets.token_urlsafe(24)
 
     db().execute(
-        "INSERT INTO calls(id,caller,callee,status,created) VALUES(?,?,?,'invited',?)",
+        "INSERT INTO calls(id,caller,callee,status,created) "
+        "VALUES(?,?,?,'invited',?)",
         (call_id, u["id"], uid, time.time())
     )
 
     db().commit()
-
     return redirect("/call/" + call_id)
 
 
@@ -966,7 +1073,11 @@ def call_page(call_id):
         "call.html",
         cid=call_id,
         caller=call_row["caller"] == u["id"],
-        other=call_row["callee"] if call_row["caller"] == u["id"] else call_row["caller"]
+        other=(
+            call_row["callee"]
+            if call_row["caller"] == u["id"]
+            else call_row["caller"]
+        )
     )
 
 
@@ -1016,7 +1127,6 @@ def call_action(call_id):
         abort(400)
 
     db().commit()
-
     return {"ok": True}
 
 
@@ -1047,7 +1157,9 @@ def call_status(call_id):
 
     return {
         "state": state,
-        "remaining": max(0, int((end_time or time.time()) - time.time() + 0.999)),
+        "remaining": max(
+            0, int((end_time or time.time()) - time.time() + 0.999)
+        ),
         "paid": bool(call_row["paid_at"]),
         "started": bool(call_row["started"]),
         "signals": [
@@ -1085,19 +1197,23 @@ def signal(call_id):
     )
 
     db().commit()
-
     return {"ok": True}
 
 
 # Razorpay
 def razor(path, data=None):
-    key = os.environ.get("RAZORPAY_KEY_ID", "rzp_test_UFmc4Mld6zBUXz")
+    key = os.environ.get(
+        "RAZORPAY_KEY_ID",
+        "rzp_test_UFmc4Mld6zBUXz"
+    )
     secret = os.environ.get("RAZORPAY_KEY_SECRET")
 
     if not key or not secret:
         abort(503, description="Payment gateway not configured")
 
-    auth = base64.b64encode((key + ":" + secret).encode()).decode()
+    auth = base64.b64encode(
+        (key + ":" + secret).encode()
+    ).decode()
 
     req = urllib.request.Request(
         "https://api.razorpay.com/v1/" + path,
@@ -1158,7 +1274,10 @@ def wallet_order():
 
     return {
         "order_id": order_id,
-        "key": os.environ.get("RAZORPAY_KEY_ID", "rzp_test_UFmc4Mld6zBUXz"),
+        "key": os.environ.get(
+            "RAZORPAY_KEY_ID",
+            "rzp_test_UFmc4Mld6zBUXz"
+        ),
         "amount": 5000,
         "currency": "INR"
     }
@@ -1181,7 +1300,9 @@ def wallet_confirm():
         (order_id, u["id"])
     ).fetchone()
 
-    if not order or not secret or not re.fullmatch(r"pay_[A-Za-z0-9]+", payment_id):
+    if not order or not secret or not re.fullmatch(
+        r"pay_[A-Za-z0-9]+", payment_id
+    ):
         abort(400)
 
     expected = hmac.new(
@@ -1199,7 +1320,9 @@ def wallet_confirm():
             or payment.get("amount") != 5000
             or payment.get("currency") != "INR"
             or payment.get("status") != "captured"):
-        return {"error": "Payment not captured; retry confirmation."}, 409
+        return {
+            "error": "Payment not captured; retry confirmation."
+        }, 409
 
     d = db()
 
@@ -1262,7 +1385,6 @@ def spend(call_id):
     )
 
     d.commit()
-
     return {"ok": True, "balance": balance(u["id"])}
 
 
@@ -1282,7 +1404,8 @@ def settle_earning(call_row):
 def settle_user(uid):
     rows = db().execute("""
         SELECT * FROM calls
-        WHERE callee=? AND paid_at IS NOT NULL AND status='accepted' AND paid_at+300<=?
+        WHERE callee=? AND paid_at IS NOT NULL
+          AND status='accepted' AND paid_at+300<=?
     """, (uid, time.time())).fetchall()
 
     for call_row in rows:
@@ -1326,7 +1449,10 @@ def withdraw():
 
     upi = request.form.get("upi_id", "").strip()
 
-    if not re.fullmatch(r"[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}", upi):
+    if not re.fullmatch(
+        r"[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}",
+        upi
+    ):
         abort(400, description="Valid UPI ID required")
 
     amount = request.form.get("tokens", type=int)
@@ -1354,7 +1480,6 @@ def withdraw():
     )
 
     d.commit()
-
     return redirect("/earnings")
 
 
@@ -1387,16 +1512,22 @@ def admin_withdrawals():
         if action == "reject":
             d.execute(
                 "INSERT INTO earning_ledger(uid,delta,reference) VALUES(?,?,?)",
-                (row["uid"], row["tokens"], "refund:" + str(withdrawal_id))
+                (
+                    row["uid"],
+                    row["tokens"],
+                    "refund:" + str(withdrawal_id)
+                )
             )
 
         d.execute(
             "UPDATE withdrawals SET status=? WHERE id=?",
-            ("paid" if action == "paid" else "rejected", withdrawal_id)
+            (
+                "paid" if action == "paid" else "rejected",
+                withdrawal_id
+            )
         )
 
         d.commit()
-
         return redirect("/admin/withdrawals")
 
     rows = db().execute("""
