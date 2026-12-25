@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#7935a5">
   <title>Saathi Chat</title>
+
   <style>
     *{box-sizing:border-box}
     body{font-family:system-ui,-apple-system,sans-serif;background:#f5f1fa;color:#241c32;max-width:620px;margin:auto;padding:14px}
@@ -51,32 +52,107 @@
       background-size:cover;background-position:center 28%;
       transform:scale(1.02);
     }
-    body.login-body::after{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(circle at 50% 15%,transparent 0,rgba(15,7,24,.42) 75%)}
+    body.login-body::after{
+      content:"";position:fixed;inset:0;z-index:-1;
+      background:radial-gradient(circle at 50% 15%,transparent 0,rgba(15,7,24,.42) 75%);
+    }
     .login-shell{width:100%;max-width:430px;margin:auto}
     .login-brand{text-align:center;margin:0 0 18px;text-shadow:0 2px 16px #16091f}
     .login-brand h1{color:#fff;font-size:2rem;letter-spacing:.3px;margin:0 0 4px}
     .login-brand small{color:#f2e9f8;font-size:.9rem}
-    .login-card{background:rgba(255,255,255,.17);border:1px solid rgba(255,255,255,.32);border-radius:22px;padding:20px;margin:14px 0;box-shadow:0 18px 55px rgba(0,0,0,.28);backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px);color:#fff}
+    .login-card{
+      background:rgba(255,255,255,.17);
+      border:1px solid rgba(255,255,255,.32);
+      border-radius:22px;padding:20px;margin:14px 0;
+      box-shadow:0 18px 55px rgba(0,0,0,.28);
+      backdrop-filter:blur(17px);
+      -webkit-backdrop-filter:blur(17px);
+      color:#fff;
+    }
     .login-card h2{font-size:1.3rem;color:#fff;margin:0 0 14px}
-    .login-card input:not([type=checkbox]):not([type=radio]),.login-card select{width:100%;margin:7px 0;padding:14px 13px;border:1px solid rgba(255,255,255,.42);border-radius:12px;background:rgba(255,255,255,.92);color:#2a1b32;outline:none}
+    .login-card input:not([type=checkbox]):not([type=radio]),.login-card select{
+      width:100%;margin:7px 0;padding:14px 13px;
+      border:1px solid rgba(255,255,255,.42);
+      border-radius:12px;background:rgba(255,255,255,.92);
+      color:#2a1b32;outline:none;
+    }
     .login-card input::placeholder{color:#756a7a}
-    .login-card input:focus,.login-card select:focus{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
-    .login-card button{width:100%;margin:9px 0 0;padding:14px;border-radius:12px;background:linear-gradient(110deg,#a43cc2,#7133a0);color:#fff;font-weight:700;letter-spacing:.2px;box-shadow:0 7px 18px rgba(39,8,56,.24)}
+    .login-card input:focus,.login-card select:focus{
+      border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18)
+    }
+    .login-card button:not(.eye-btn){
+      width:100%;margin:9px 0 0;padding:14px;border-radius:12px;
+      background:linear-gradient(110deg,#a43cc2,#7133a0);
+      color:#fff;font-weight:700;letter-spacing:.2px;
+      box-shadow:0 7px 18px rgba(39,8,56,.24)
+    }
     .login-card button:hover{filter:brightness(1.08)}
     .login-card label{font-size:.9rem;line-height:1.5;color:#fff}
     .login-card input[type=checkbox]{accent-color:#b65bd2}
-    .login-error{width:100%;padding:11px 13px;border-radius:12px;background:rgba(255,230,235,.94);color:#941b39;font-weight:600;margin:0 0 10px}
+    .login-error{
+      width:100%;padding:11px 13px;border-radius:12px;
+      background:rgba(255,230,235,.94);color:#941b39;
+      font-weight:600;margin:0 0 10px
+    }
     .login-foot{text-align:center;color:#f3eaf7;font-size:.8rem;text-shadow:0 1px 8px #16091f}
-    @media(max-width:380px){body.login-body{padding:16px 12px}.login-card{padding:17px}.login-brand h1{font-size:1.8rem}}
+
+    /* Password Show / Hide */
+    .password-wrap{
+      position:relative;
+      width:100%;
+    }
+    .password-wrap input{
+      width:100%;
+      padding-right:55px !important;
+    }
+    .password-wrap .eye-btn,
+    .login-card .password-wrap .eye-btn{
+      position:absolute;
+      right:5px;
+      top:50%;
+      transform:translateY(-50%);
+      width:44px;
+      height:40px;
+      padding:5px;
+      margin:0;
+      background:transparent;
+      border:none;
+      box-shadow:none;
+      color:#542276;
+      cursor:pointer;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      border-radius:8px;
+      letter-spacing:normal;
+    }
+    .eye-btn svg{
+      width:23px;
+      height:23px;
+      pointer-events:none;
+    }
+    .eye-btn:focus-visible{
+      outline:2px solid #7935a5;
+      outline-offset:1px;
+    }
+
+    @media(max-width:380px){
+      body.login-body{padding:16px 12px}
+      .login-card{padding:17px}
+      .login-brand h1{font-size:1.8rem}
+    }
   </style>
 </head>
+
 <body class="{% if page == 'login' %}login-body{% endif %}">
+
   {% if page == 'login' %}
   <main class="login-shell">
     <header class="login-brand">
       <h1>💜 Saathi Chat</h1>
       <small>18+ • Free chat • Selfie review</small>
     </header>
+
   {% else %}
   <div class="topline">
     <h1>💜 Saathi Chat</h1>
@@ -91,18 +167,30 @@
   {% endif %}
 
   {% if page == 'login' %}
-    {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
+
+    {% if error %}
+      <p class="login-error" role="alert">{{ error }}</p>
+    {% endif %}
+
     <section class="login-card">
       <h2>👋 Welcome Back</h2>
       <form method="post" action="/login">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="mode" value="login">
         <input type="email" name="email" placeholder="Email ID" autocomplete="email" required>
-        <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
+
+        <div class="password-wrap">
+          <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
+        </div>
+
         <button type="submit">Login करें</button>
       </form>
-      <p style="text-align:center;margin:12px 0 0"><a href="/forgot-password" style="color:#fff;font-weight:700">पासवर्ड भूल गए?</a></p>
+
+      <p style="text-align:center;margin:12px 0 0">
+        <a href="/forgot-password" style="color:#fff;font-weight:700">पासवर्ड भूल गए?</a>
+      </p>
     </section>
+
     <section class="login-card">
       <h2>✨ नई प्रोफाइल बनाएँ</h2>
       <form method="post" action="/login">
@@ -110,47 +198,77 @@
         <input type="hidden" name="mode" value="register">
         <input name="name" placeholder="आपका नाम" maxlength="60" required autocomplete="name">
         <input type="email" name="email" placeholder="Email ID" autocomplete="email" required>
-        <input type="password" name="password" placeholder="Password (कम से कम 8 अक्षर)" minlength="8" autocomplete="new-password" required>
+
+        <div class="password-wrap">
+          <input type="password" name="password" placeholder="Password (कम से कम 8 अक्षर)" minlength="8" autocomplete="new-password" required>
+        </div>
+
         <select name="gender" required>
           <option value="">Gender चुनें</option>
           <option value="Male">Male</option>
           <option value="Female">Female</option>
           <option value="Other">Other</option>
         </select>
-        <label><input type="checkbox" name="adult" value="yes" required> मेरी उम्र 18 वर्ष या उससे अधिक है।</label>
+
+        <label>
+          <input type="checkbox" name="adult" value="yes" required>
+          मेरी उम्र 18 वर्ष या उससे अधिक है।
+        </label>
+
         <button type="submit">Register करें</button>
       </form>
     </section>
+
     <p class="login-foot">आपकी बातचीत • आपकी पसंद • Saathi Chat</p>
   </main>
 
   {% elif page == 'forgot' %}
+
     <section>
       <h2>🔐 पासवर्ड रीसेट करें</h2>
-      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-      {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+
+      {% if error %}
+        <p class="error" role="alert">{{ error }}</p>
+      {% endif %}
+
+      {% if notice %}
+        <p class="notice" role="status">{{ notice }}</p>
+      {% endif %}
+
       <form method="post" action="/forgot-password">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <label>रजिस्टर्ड Email ID</label>
         <input type="email" name="email" placeholder="आपकी Email ID" autocomplete="email" required>
         <button type="submit">Email पर OTP भेजें</button>
       </form>
+
       {% if otp_sent %}
       <hr>
       <h3>OTP डालकर नया पासवर्ड बनाएँ</h3>
+
       <form method="post" action="/reset-password">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 अंकों का OTP" required>
-        <input type="password" name="new_password" minlength="8" placeholder="नया Password (कम से कम 8 अक्षर)" autocomplete="new-password" required>
-        <input type="password" name="confirm_password" minlength="8" placeholder="नया Password दोबारा डालें" autocomplete="new-password" required>
+
+        <div class="password-wrap">
+          <input type="password" name="new_password" minlength="8" placeholder="नया Password (कम से कम 8 अक्षर)" autocomplete="new-password" required>
+        </div>
+
+        <div class="password-wrap">
+          <input type="password" name="confirm_password" minlength="8" placeholder="नया Password दोबारा डालें" autocomplete="new-password" required>
+        </div>
+
         <button type="submit">पासवर्ड बदलें</button>
       </form>
+
       <small>OTP 10 मिनट तक मान्य है। अधिकतम 5 बार प्रयास कर सकते हैं।</small>
       {% endif %}
+
       <p><a href="/login">← Login पर वापस जाएँ</a></p>
     </section>
 
   {% elif page == 'home' %}
+
     <section>
       <h2>नमस्ते, {{ user.name }}</h2>
       {% if not user.admin %}
@@ -162,6 +280,7 @@
     </section>
 
     {% if user.admin %}
+
       <section>
         <h2>Admin</h2>
         <p><a class="link" href="/admin">Admin Panel</a></p>
@@ -169,8 +288,10 @@
       </section>
 
     {% elif not user.verified %}
+
       <section>
         <h2>1. Profile Photo</h2>
+
         {% if profile_photo %}
           <img class="profile-photo" src="/profile-photo/{{ user.id }}" alt="आपकी Profile Photo">
           <p class="notice">आपकी Profile Photo अपलोड हो गई है।</p>
@@ -187,6 +308,7 @@
             <small class="file-help">Gallery से फोटो चुनें</small>
             <button type="submit">🖼️ Gallery से Upload</button>
           </form>
+
           <form action="/profile-photo" method="post" enctype="multipart/form-data">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <input type="file" name="profile_photo" accept="image/jpeg,image/png" capture="user" required>
@@ -194,45 +316,59 @@
             <button type="submit">📷 Camera से Upload</button>
           </form>
         </div>
+
         <small class="file-help">केवल JPG या PNG फोटो, अधिकतम 10 MB। Camera विकल्प फोन/ब्राउज़र के अनुसार खुलेगा।</small>
       </section>
 
       {% if profile_photo %}
       <section>
         <h2>2. Selfie Verification</h2>
+
         {% if selfie and selfie.status == 'pending' %}
           <p class="notice">आपकी Selfie Admin Review के लिए भेज दी गई है। कृपया इंतजार करें।</p>
         {% else %}
+
           {% if selfie and selfie.status == 'rejected' %}
             <p class="error">आपकी पिछली Selfie Reject हुई है। कृपया नई Selfie भेजें।</p>
           {% endif %}
+
           <p>Gallery से Selfie चुनें या Camera से नई Selfie लें।</p>
+
           <div class="actions">
             <form action="/selfie" method="post" enctype="multipart/form-data">
               <input type="hidden" name="csrf" value="{{ csrf }}">
-              <label><input type="checkbox" name="consent" value="yes" required> मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।</label>
+              <label>
+                <input type="checkbox" name="consent" value="yes" required>
+                मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।
+              </label>
               <input type="file" name="selfie" accept="image/jpeg,image/png" required>
               <small class="file-help">Gallery से Selfie</small>
               <button type="submit">🖼️ Gallery से भेजें</button>
             </form>
+
             <form action="/selfie" method="post" enctype="multipart/form-data">
               <input type="hidden" name="csrf" value="{{ csrf }}">
-              <label><input type="checkbox" name="consent" value="yes" required> मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।</label>
+              <label>
+                <input type="checkbox" name="consent" value="yes" required>
+                मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।
+              </label>
               <input type="file" name="selfie" accept="image/jpeg,image/png" capture="user" required>
               <small class="file-help">Camera से Selfie</small>
               <button type="submit">📷 Camera से भेजें</button>
             </form>
           </div>
-          
+
           <small class="file-help">JPG/PNG, अधिकतम 10 MB। आपकी Selfie Admin की जाँच के लिए जाएगी।</small>
         {% endif %}
       </section>
       {% endif %}
 
     {% else %}
+
       <section>
         <h2>Verified Profiles 🔵</h2>
         <div id="incoming"></div>
+
         {% if user.adult_verified %}
         <script>
           setInterval(async function(){
@@ -242,6 +378,7 @@
               const data = await response.json();
               const box = document.getElementById("incoming");
               box.replaceChildren();
+
               for (const call of data.calls) {
                 const link = document.createElement("a");
                 link.href = "/call/" + encodeURIComponent(call.id);
@@ -259,10 +396,12 @@
               {% if p.profile_photo %}
                 <img class="profile-photo" src="/profile-photo/{{ p.id }}" alt="Profile Photo">
               {% endif %}
+
               <div class="person-info">
                 <b>{{ p.name }} 🔵</b>
                 <p>{{ p.gender }}</p>
                 <a class="link" href="/chat/{{ p.id }}">Chat</a>
+
                 {% if user.adult_verified %}
                   <form action="/call/invite/{{ p.id }}" method="post">
                     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -276,20 +415,28 @@
           <p>अभी कोई अन्य Verified Profile उपलब्ध नहीं है।</p>
         {% endfor %}
       </section>
+
     {% endif %}
 
   {% elif page == 'chat' %}
+
     <p><a href="/">← वापस</a></p>
+
     <section>
       <h2>{{ p.name }} 🔵</h2>
       <small>मोबाइल नंबर और संपर्क लिंक शेयर करना मना है।</small>
-      {% if warning %}<p class="error" role="alert">{{ warning }}</p>{% endif %}
+
+      {% if warning %}
+        <p class="error" role="alert">{{ warning }}</p>
+      {% endif %}
+
       {% if user.adult_verified %}
         <form action="/call/invite/{{ p.id }}" method="post">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <button type="submit">Video Call</button>
         </form>
       {% endif %}
+
       {% for m in msgs %}
         <div class="msg {% if m.sender == user.id %}mine{% endif %}">
           <small>{% if m.sender == user.id %}आप{% else %}{{ p.name }}{% endif %}</small><br>
@@ -298,18 +445,22 @@
       {% else %}
         <p class="muted">अभी कोई मैसेज नहीं है।</p>
       {% endfor %}
+
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input name="body" placeholder="Message लिखें" maxlength="2000" required autocomplete="off">
         <button type="submit">Send</button>
       </form>
+
       <a href="/chat/{{ p.id }}">मैसेज Refresh करें</a>
     </section>
+
     <section>
       <form action="/block/{{ p.id }}" method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="secondary" type="submit">Block</button>
       </form>
+
       <form action="/report/{{ p.id }}" method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input name="reason" placeholder="Report करने का कारण" maxlength="500" required>
@@ -318,32 +469,41 @@
     </section>
 
   {% elif page == 'admin' %}
+
     <p><a href="/">← Home</a> · <a href="/admin/withdrawals">Withdrawal Requests</a></p>
+
     <section>
       <h2>Admin Panel</h2>
       <p class="notice">पहचान और उम्र की स्वतंत्र जाँच के बाद ही Approve करें। केवल Selfie Approve करने से उम्र सत्यापित नहीं होती।</p>
     </section>
+
     {% for p in users %}
       <article>
         <b>{{ p.name }}</b> · {{ p.gender }}
         <p>{{ p.email }}</p>
+
         {% if p.profile_photo %}
           <img class="profile-photo" src="/admin/profile-photo/{{ p.id }}" alt="Profile Photo">
         {% else %}
           <p class="muted">Profile Photo नहीं है।</p>
         {% endif %}
+
         <small>Verified: {{ p.verified }} | Banned: {{ p.banned }} | Age 18+ verified: {{ p.adult_verified }}</small>
         <p>Selfie Status: {{ p.selfie_status or 'Not submitted' }}</p>
+
         {% if p.selfie_status == 'pending' %}
           <img src="/admin/selfie/{{ p.id }}" alt="Pending Selfie" style="max-width:100%;max-height:300px;border-radius:12px">
         {% endif %}
+
         <form method="post" action="/admin">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="uid" value="{{ p.id }}">
+
           {% if p.selfie_status == 'pending' %}
             <button type="submit" name="action" value="verify">Approve Selfie</button>
             <button class="secondary" type="submit" name="action" value="reject">Reject Selfie</button>
           {% endif %}
+
           <button type="submit" name="action" value="adult_verify">18+ जाँच के बाद Approve</button>
           <button class="secondary" type="submit" name="action" value="adult_revoke">Revoke 18+</button>
           <button class="secondary" type="submit" name="action" value="unverify">Unverify</button>
@@ -354,12 +514,14 @@
 
     <section>
       <h2>Reports — समीक्षा</h2>
+
       {% for r in reports %}
         <article>
           <b>Report #{{ r.id }} · {{ r.status }}</b>
           <p>रिपोर्ट करने वाला: {{ r.reporter_name }} (ID {{ r.uid }})</p>
           <p>रिपोर्ट की गई ID: {{ r.target_name }} (ID {{ r.other }})</p>
           <p>कारण: {{ r.reason }}</p>
+
           {% if r.status == 'pending' %}
             <form method="post" action="/admin">
               <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -373,8 +535,66 @@
         <p>कोई Report नहीं है।</p>
       {% endfor %}
     </section>
+
   {% else %}
-    <section><p>यह पेज उपलब्ध नहीं है। <a href="/">Home पर जाएँ</a></p></section>
+
+    <section>
+      <p>यह पेज उपलब्ध नहीं है। <a href="/">Home पर जाएँ</a></p>
+    </section>
+
   {% endif %}
-  {% if page != 'login' %}</body>{% else %}</body>{% endif %}
+
+  <!-- Password Show / Hide -->
+  <script>
+    (function(){
+      const eyeOpen = `
+        <svg viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>`;
+
+      const eyeClosed = `
+        <svg viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true">
+          <path d="M3 3l18 18"/>
+          <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/>
+          <path d="M9.9 5.2A12 12 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/>
+          <path d="M6.2 6.2A18 18 0 0 0 2 12s3.5 7 10 7a12 12 0 0 0 5-1.1"/>
+        </svg>`;
+
+      document.querySelectorAll(".password-wrap").forEach(function(wrap){
+        const input = wrap.querySelector("input");
+        if (!input) return;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "eye-btn";
+        button.innerHTML = eyeOpen;
+        button.setAttribute("aria-label", "पासवर्ड दिखाएँ");
+        button.setAttribute("aria-pressed", "false");
+        button.title = "पासवर्ड दिखाएँ";
+
+        button.addEventListener("click", function(){
+          const show = input.type === "password";
+          input.type = show ? "text" : "password";
+          button.innerHTML = show ? eyeClosed : eyeOpen;
+          button.setAttribute("aria-pressed", String(show));
+          button.setAttribute(
+            "aria-label",
+            show ? "पासवर्ड छिपाएँ" : "पासवर्ड दिखाएँ"
+          );
+          button.title = show ? "पासवर्ड छिपाएँ" : "पासवर्ड दिखाएँ";
+        });
+
+        wrap.appendChild(button);
+      });
+    })();
+  </script>
+
+</body>
 </html>
