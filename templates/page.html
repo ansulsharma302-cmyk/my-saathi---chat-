@@ -37,9 +37,47 @@
     .person-info p{margin:6px 0}
     .file-help{display:block;margin:3px 0 8px}
     @media(max-width:380px){.actions{grid-template-columns:1fr}}
+
+    /* Premium login screen */
+    body.login-body{
+      max-width:none;min-height:100vh;margin:0;padding:22px 16px 30px;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      color:#fff;position:relative;isolation:isolate;overflow-x:hidden;
+      background:#24152f;
+    }
+    body.login-body::before{
+      content:"";position:fixed;inset:0;z-index:-2;
+      background-image:linear-gradient(135deg,rgba(24,10,37,.70),rgba(56,18,68,.38)),url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1400&q=85');
+      background-size:cover;background-position:center 28%;
+      transform:scale(1.02);
+    }
+    body.login-body::after{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(circle at 50% 15%,transparent 0,rgba(15,7,24,.42) 75%)}
+    .login-shell{width:100%;max-width:430px;margin:auto}
+    .login-brand{text-align:center;margin:0 0 18px;text-shadow:0 2px 16px #16091f}
+    .login-brand h1{color:#fff;font-size:2rem;letter-spacing:.3px;margin:0 0 4px}
+    .login-brand small{color:#f2e9f8;font-size:.9rem}
+    .login-card{background:rgba(255,255,255,.17);border:1px solid rgba(255,255,255,.32);border-radius:22px;padding:20px;margin:14px 0;box-shadow:0 18px 55px rgba(0,0,0,.28);backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px);color:#fff}
+    .login-card h2{font-size:1.3rem;color:#fff;margin:0 0 14px}
+    .login-card input:not([type=checkbox]):not([type=radio]),.login-card select{width:100%;margin:7px 0;padding:14px 13px;border:1px solid rgba(255,255,255,.42);border-radius:12px;background:rgba(255,255,255,.92);color:#2a1b32;outline:none}
+    .login-card input::placeholder{color:#756a7a}
+    .login-card input:focus,.login-card select:focus{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+    .login-card button{width:100%;margin:9px 0 0;padding:14px;border-radius:12px;background:linear-gradient(110deg,#a43cc2,#7133a0);color:#fff;font-weight:700;letter-spacing:.2px;box-shadow:0 7px 18px rgba(39,8,56,.24)}
+    .login-card button:hover{filter:brightness(1.08)}
+    .login-card label{font-size:.9rem;line-height:1.5;color:#fff}
+    .login-card input[type=checkbox]{accent-color:#b65bd2}
+    .login-error{width:100%;padding:11px 13px;border-radius:12px;background:rgba(255,230,235,.94);color:#941b39;font-weight:600;margin:0 0 10px}
+    .login-foot{text-align:center;color:#f3eaf7;font-size:.8rem;text-shadow:0 1px 8px #16091f}
+    @media(max-width:380px){body.login-body{padding:16px 12px}.login-card{padding:17px}.login-brand h1{font-size:1.8rem}}
   </style>
 </head>
-<body>
+<body class="{% if page == 'login' %}login-body{% endif %}">
+  {% if page == 'login' %}
+  <main class="login-shell">
+    <header class="login-brand">
+      <h1>💜 Saathi Chat</h1>
+      <small>18+ • Free chat • Selfie review</small>
+    </header>
+  {% else %}
   <div class="topline">
     <h1>💜 Saathi Chat</h1>
     {% if user %}
@@ -50,26 +88,27 @@
     {% endif %}
   </div>
   <small>18+ • Free chat • Selfie review</small>
+  {% endif %}
 
   {% if page == 'login' %}
-    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-    <section>
-      <h2>Login</h2>
+    {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
+    <section class="login-card">
+      <h2>👋 Welcome Back</h2>
       <form method="post" action="/login">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="mode" value="login">
-        <input type="email" name="email" placeholder="Email" autocomplete="email" required>
+        <input type="email" name="email" placeholder="Email ID" autocomplete="email" required>
         <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
-        <button type="submit">Login</button>
+        <button type="submit">Login करें</button>
       </form>
     </section>
-    <section>
-      <h2>नई प्रोफाइल बनाएँ</h2>
+    <section class="login-card">
+      <h2>✨ नई प्रोफाइल बनाएँ</h2>
       <form method="post" action="/login">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="mode" value="register">
-        <input name="name" placeholder="Display name" maxlength="60" required>
-        <input type="email" name="email" placeholder="Email" autocomplete="email" required>
+        <input name="name" placeholder="आपका नाम" maxlength="60" required autocomplete="name">
+        <input type="email" name="email" placeholder="Email ID" autocomplete="email" required>
         <input type="password" name="password" placeholder="Password (कम से कम 8 अक्षर)" minlength="8" autocomplete="new-password" required>
         <select name="gender" required>
           <option value="">Gender चुनें</option>
@@ -78,9 +117,11 @@
           <option value="Other">Other</option>
         </select>
         <label><input type="checkbox" name="adult" value="yes" required> मेरी उम्र 18 वर्ष या उससे अधिक है।</label>
-        <button type="submit">Register</button>
+        <button type="submit">Register करें</button>
       </form>
     </section>
+    <p class="login-foot">आपकी बातचीत • आपकी पसंद • Saathi Chat</p>
+  </main>
 
   {% elif page == 'home' %}
     <section>
@@ -126,7 +167,7 @@
             <button type="submit">📷 Camera से Upload</button>
           </form>
         </div>
-        <small class="file-help">केवल JPG या PNG फोटो, अधिकतम 5 MB। Camera विकल्प फोन/ब्राउज़र के अनुसार खुलेगा।</small>
+        <small class="file-help">केवल JPG या PNG फोटो, अधिकतम 10 MB। Camera विकल्प फोन/ब्राउज़र के अनुसार खुलेगा।</small>
       </section>
 
       {% if profile_photo %}
@@ -156,7 +197,7 @@
             </form>
           </div>
           
-          <small class="file-help">JPG/PNG, अधिकतम 5 MB। आपकी Selfie Admin की जाँच के लिए जाएगी।</small>
+          <small class="file-help">JPG/PNG, अधिकतम 10 MB। आपकी Selfie Admin की जाँच के लिए जाएगी।</small>
         {% endif %}
       </section>
       {% endif %}
@@ -308,5 +349,5 @@
   {% else %}
     <section><p>यह पेज उपलब्ध नहीं है। <a href="/">Home पर जाएँ</a></p></section>
   {% endif %}
-</body>
+  {% if page != 'login' %}</body>{% else %}</body>{% endif %}
 </html>
