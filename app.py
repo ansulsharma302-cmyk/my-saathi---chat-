@@ -11,6 +11,8 @@ import base64
 import hmac
 import hashlib
 import warnings
+import smtplib
+from email.message import EmailMessage
 
 from io import BytesIO
 from flask import Flask, request, session, redirect, render_template, abort, g, Response
@@ -148,6 +150,14 @@ with app.app_context():
         upi_id TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'pending',
         created TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS password_resets(
+        email TEXT PRIMARY KEY,
+        otp_hash TEXT NOT NULL,
+        expires REAL NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        created REAL NOT NULL
     );
     """)
 
@@ -313,6 +323,139 @@ def login():
             error = "ईमेल या पासवर्ड गलत है।"
 
     return render_template("page.html", page="login", error=error)
+
+
+def send_password_otp(to_email, otp):
+    """Send a short-lived password reset OTP using Gmail SMTP settings."""
+    mail_user = os.environ.get("MAIL_USERNAME", "").strip()
+    mail_password = os.environ.get("MAIL_PASSWORD", "").strip()
+    mail_server = os.environ.get("MAIL_SERVER", "smtp.gmail.com").strip()
+    mail_port = int(os.environ.get("MAIL_PORT", "587"))
+    mail_from = os.environ.get("MAIL_FROM", mail_user).strip()
+
+    if not mail_user or not mail_password or not mail_from:
+        raise RuntimeError("Email service is not configured")
+
+    message = EmailMessage()
+    message["Subject"] = "Saathi Chat - Password Reset OTP"
+    message["From"] = mail_from
+    message["To"] = to_email
+    message.set_content(
+        "Saathi Chat password reset\n\n"
+        f"Your OTP is: {otp}\n\n"
+        "This OTP is valid for 10 minutes. Do not share it with anyone. "
+        "If you did not request this, ignore this email."
+    )
+
+    if mail_port == 465:
+        with smtplib.SMTP_SSL(mail_server, mail_port, timeout=15) as smtp:
+            smtp.login(mail_user, mail_password)
+            smtp.send_message(message)
+    else:
+        with smtplib.SMTP(mail_server, mail_port, timeout=15) as smtp:
+            smtp.ehlo()
+            smtp.starttls()
+            smtp.ehlo()
+            smtp.login(mail_user, mail_password)
+            smtp.send_message(message)
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    error = ""
+    notice = ""
+    otp_sent = False
+
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254:
+            error = "कृपया सही Email ID डालें।"
+        else:
+            user_row = db().execute(
+                "SELECT id FROM users WHERE email=? AND banned=0", (email,)
+            ).fetchone()
+            # Same response for registered and unregistered addresses.
+            notice = "यदि यह Email ID Saathi Chat पर रजिस्टर्ड है, तो OTP भेज दिया गया है।"
+            otp_sent = True
+            session["pw_reset_email"] = email
+
+            if user_row:
+                previous = db().execute(
+                    "SELECT created FROM password_resets WHERE email=?", (email,)
+                ).fetchone()
+                if previous and time.time() - previous["created"] < 60:
+                    pass  # Avoid repeatedly sending OTPs.
+                else:
+                    otp = f"{secrets.randbelow(1000000):06d}"
+                    db().execute(
+                        "INSERT INTO password_resets(email,otp_hash,expires,attempts,created) "
+                        "VALUES(?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET "
+                        "otp_hash=excluded.otp_hash, expires=excluded.expires, "
+                        "attempts=0, created=excluded.created",
+                        (email, generate_password_hash(otp), time.time() + 600, time.time())
+                    )
+                    db().commit()
+                    try:
+                        send_password_otp(email, otp)
+                    except Exception:
+                        db().execute("DELETE FROM password_resets WHERE email=?", (email,))
+                        db().commit()
+                        session.pop("pw_reset_email", None)
+                        otp_sent = False
+                        notice = "अभी Email नहीं भेज पाए। कृपया बाद में फिर कोशिश करें।"
+
+    return render_template(
+        "page.html", page="forgot", error=error, notice=notice, otp_sent=otp_sent
+    )
+
+
+@app.post("/reset-password")
+def reset_password():
+    email = session.get("pw_reset_email", "")
+    otp = request.form.get("otp", "").strip()
+    new_password = request.form.get("new_password", "")
+    confirm_password = request.form.get("confirm_password", "")
+
+    def show_error(message):
+        return render_template(
+            "page.html", page="forgot", error=message, otp_sent=True
+        )
+
+    if not email:
+        return render_template(
+            "page.html", page="forgot", error="पहले OTP मंगवाएँ।", otp_sent=False
+        ), 400
+
+    if len(new_password) < 8:
+        return show_error("नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए।")
+    if new_password != confirm_password:
+        return show_error("दोनों पासवर्ड एक जैसे नहीं हैं।")
+
+    reset_row = db().execute(
+        "SELECT * FROM password_resets WHERE email=?", (email,)
+    ).fetchone()
+
+    if (not reset_row or reset_row["expires"] < time.time()
+            or reset_row["attempts"] >= 5
+            or not otp.isdigit() or len(otp) != 6
+            or not check_password_hash(reset_row["otp_hash"], otp)):
+        if reset_row and reset_row["expires"] >= time.time() and reset_row["attempts"] < 5:
+            db().execute(
+                "UPDATE password_resets SET attempts=attempts+1 WHERE email=?", (email,)
+            )
+            db().commit()
+        return show_error("OTP गलत या Expire हो गया है। नया OTP मंगवाएँ।")
+
+    db().execute(
+        "UPDATE users SET pw=? WHERE email=? AND banned=0",
+        (generate_password_hash(new_password), email)
+    )
+    db().execute("DELETE FROM password_resets WHERE email=?", (email,))
+    db().commit()
+    session.pop("pw_reset_email", None)
+    return render_template(
+        "page.html", page="login", error="पासवर्ड सफलतापूर्वक बदल गया। अब Login करें।"
+    )
 
 
 @app.post("/logout")
