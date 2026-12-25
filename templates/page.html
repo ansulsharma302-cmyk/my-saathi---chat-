@@ -101,6 +101,7 @@
         <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
         <button type="submit">Login करें</button>
       </form>
+      <p style="text-align:center;margin:12px 0 0"><a href="/forgot-password" style="color:#fff;font-weight:700">पासवर्ड भूल गए?</a></p>
     </section>
     <section class="login-card">
       <h2>✨ नई प्रोफाइल बनाएँ</h2>
@@ -122,6 +123,32 @@
     </section>
     <p class="login-foot">आपकी बातचीत • आपकी पसंद • Saathi Chat</p>
   </main>
+
+  {% elif page == 'forgot' %}
+    <section>
+      <h2>🔐 पासवर्ड रीसेट करें</h2>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+      <form method="post" action="/forgot-password">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>रजिस्टर्ड Email ID</label>
+        <input type="email" name="email" placeholder="आपकी Email ID" autocomplete="email" required>
+        <button type="submit">Email पर OTP भेजें</button>
+      </form>
+      {% if otp_sent %}
+      <hr>
+      <h3>OTP डालकर नया पासवर्ड बनाएँ</h3>
+      <form method="post" action="/reset-password">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 अंकों का OTP" required>
+        <input type="password" name="new_password" minlength="8" placeholder="नया Password (कम से कम 8 अक्षर)" autocomplete="new-password" required>
+        <input type="password" name="confirm_password" minlength="8" placeholder="नया Password दोबारा डालें" autocomplete="new-password" required>
+        <button type="submit">पासवर्ड बदलें</button>
+      </form>
+      <small>OTP 10 मिनट तक मान्य है। अधिकतम 5 बार प्रयास कर सकते हैं।</small>
+      {% endif %}
+      <p><a href="/login">← Login पर वापस जाएँ</a></p>
+    </section>
 
   {% elif page == 'home' %}
     <section>
