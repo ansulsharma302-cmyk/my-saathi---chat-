@@ -1,3 +1,4 @@
+
 import os
 import psycopg
 from psycopg.rows import dict_row
@@ -30,7 +31,6 @@ app.config.update(
 if os.environ.get("HTTPS") == "1":
     app.config["SESSION_COOKIE_SECURE"] = True
 
-
 DATABASE_URL = os.environ.get("DATABASE_URL")
 Image.MAX_IMAGE_PIXELS = 80000000
 
@@ -48,7 +48,6 @@ def db():
 def close_db(error):
     if "db" in g:
         g.db.close()
-
 
 
 # Database tables
@@ -242,10 +241,9 @@ with app.app_context():
         d.commit()
 
 
-
 def me():
     return db().execute(
-        "SELECT * FROM users WHERE id=? AND banned=0",
+        "SELECT * FROM users WHERE id=%s AND banned=0",
         (session.get("uid", 0),)
     ).fetchone()
 
@@ -269,7 +267,7 @@ def inject_template_context():
         user = dict(u)
         user["profile_photo"] = bool(
             db().execute(
-                "SELECT 1 FROM profile_photos WHERE uid=?",
+                "SELECT 1 FROM profile_photos WHERE uid=%s",
                 (u["id"],)
             ).fetchone()
         )
@@ -299,23 +297,23 @@ def home():
             WHERE users.verified=1
               AND users.banned=0
               AND users.admin=0
-              AND users.id<>?
+              AND users.id<>%s
               AND users.id NOT IN (
-                  SELECT other FROM blocks WHERE uid=?
+                  SELECT other FROM blocks WHERE uid=%s
               )
               AND users.id NOT IN (
-                  SELECT uid FROM blocks WHERE other=?
+                  SELECT uid FROM blocks WHERE other=%s
               )
         """, (u["id"], u["id"], u["id"])).fetchall()
 
     selfie = db().execute(
-        "SELECT status FROM selfies WHERE uid=?",
+        "SELECT status FROM selfies WHERE uid=%s",
         (u["id"],)
     ).fetchone()
 
     profile_photo = bool(
         db().execute(
-            "SELECT 1 FROM profile_photos WHERE uid=?",
+            "SELECT 1 FROM profile_photos WHERE uid=%s",
             (u["id"],)
         ).fetchone()
     )
@@ -354,7 +352,9 @@ def login():
             else:
                 try:
                     cur = db().execute(
-                        "INSERT INTO users(name,email,pw,gender) VALUES(?,?,?,?)",
+                        """INSERT INTO users(name,email,pw,gender)
+                           VALUES(%s,%s,%s,%s)
+                           RETURNING id""",
                         (
                             name,
                             email,
@@ -362,16 +362,19 @@ def login():
                             gender
                         )
                     )
+                    new_user = cur.fetchone()
                     db().commit()
                     session.clear()
-                    session["uid"] = cur.lastrowid
+                    session["uid"] = new_user["id"]
                     return redirect("/")
-                except sqlite3.IntegrityError:
+
+                except psycopg.errors.UniqueViolation:
+                    db().rollback()
                     error = "यह ईमेल पहले से रजिस्टर्ड है।"
 
         else:
             u = db().execute(
-                "SELECT * FROM users WHERE email=? AND banned=0",
+                "SELECT * FROM users WHERE email=%s AND banned=0",
                 (email,)
             ).fetchone()
 
@@ -385,7 +388,7 @@ def login():
     return render_template("page.html", page="login", error=error)
 
 
-# RESEND EMAIL API - UPDATED
+# RESEND EMAIL API
 def send_password_otp(to_email, otp):
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
 
@@ -426,9 +429,7 @@ def send_password_otp(to_email, otp):
             response.read()
 
     except urllib.error.HTTPError as exc:
-        app.logger.error(
-            "Resend email failed: HTTP %s", exc.code
-        )
+        app.logger.error("Resend email failed: HTTP %s", exc.code)
         raise RuntimeError("Email delivery failed") from None
 
     except (urllib.error.URLError, TimeoutError):
@@ -451,7 +452,7 @@ def forgot_password():
 
         else:
             user_row = db().execute(
-                "SELECT id FROM users WHERE email=? AND banned=0",
+                "SELECT id FROM users WHERE email=%s AND banned=0",
                 (email,)
             ).fetchone()
 
@@ -464,7 +465,7 @@ def forgot_password():
 
             if user_row:
                 previous = db().execute(
-                    "SELECT created FROM password_resets WHERE email=?",
+                    "SELECT created FROM password_resets WHERE email=%s",
                     (email,)
                 ).fetchone()
 
@@ -474,13 +475,14 @@ def forgot_password():
                     otp = f"{secrets.randbelow(1000000):06d}"
 
                     db().execute(
-                        "INSERT INTO password_resets"
-                        "(email,otp_hash,expires,attempts,created) "
-                        "VALUES(?,?,?,0,?) "
-                        "ON CONFLICT(email) DO UPDATE SET "
-                        "otp_hash=excluded.otp_hash, "
-                        "expires=excluded.expires, "
-                        "attempts=0, created=excluded.created",
+                        """INSERT INTO password_resets
+                           (email,otp_hash,expires,attempts,created)
+                           VALUES(%s,%s,%s,0,%s)
+                           ON CONFLICT(email) DO UPDATE SET
+                           otp_hash=excluded.otp_hash,
+                           expires=excluded.expires,
+                           attempts=0,
+                           created=excluded.created""",
                         (
                             email,
                             generate_password_hash(otp),
@@ -495,7 +497,7 @@ def forgot_password():
 
                     except Exception:
                         db().execute(
-                            "DELETE FROM password_resets WHERE email=?",
+                            "DELETE FROM password_resets WHERE email=%s",
                             (email,)
                         )
                         db().commit()
@@ -547,7 +549,7 @@ def reset_password():
         return show_error("दोनों पासवर्ड एक जैसे नहीं हैं।")
 
     reset_row = db().execute(
-        "SELECT * FROM password_resets WHERE email=?",
+        "SELECT * FROM password_resets WHERE email=%s",
         (email,)
     ).fetchone()
 
@@ -559,7 +561,7 @@ def reset_password():
         if (reset_row and reset_row["expires"] >= time.time()
                 and reset_row["attempts"] < 5):
             db().execute(
-                "UPDATE password_resets SET attempts=attempts+1 WHERE email=?",
+                "UPDATE password_resets SET attempts=attempts+1 WHERE email=%s",
                 (email,)
             )
             db().commit()
@@ -569,11 +571,11 @@ def reset_password():
         )
 
     db().execute(
-        "UPDATE users SET pw=? WHERE email=? AND banned=0",
+        "UPDATE users SET pw=%s WHERE email=%s AND banned=0",
         (generate_password_hash(new_password), email)
     )
     db().execute(
-        "DELETE FROM password_resets WHERE email=?",
+        "DELETE FROM password_resets WHERE email=%s",
         (email,)
     )
     db().commit()
@@ -596,14 +598,15 @@ def partner(uid):
     u = me()
 
     p = db().execute(
-        "SELECT * FROM users WHERE id=? AND verified=1 AND banned=0 AND admin=0",
+        "SELECT * FROM users WHERE id=%s AND verified=1 AND banned=0 AND admin=0",
         (uid,)
     ).fetchone()
 
     if (not u or not u["verified"] or not p or u["id"] == uid
             or db().execute(
-                "SELECT 1 FROM blocks WHERE "
-                "(uid=? AND other=?) OR (uid=? AND other=?)",
+                """SELECT 1 FROM blocks
+                   WHERE (uid=%s AND other=%s)
+                      OR (uid=%s AND other=%s)""",
                 (u["id"], uid, uid, u["id"])
             ).fetchone()):
         abort(403)
@@ -648,7 +651,7 @@ def chat(uid):
 
         elif body and len(body) <= 2000:
             db().execute(
-                "INSERT INTO messages(sender,receiver,body) VALUES(?,?,?)",
+                "INSERT INTO messages(sender,receiver,body) VALUES(%s,%s,%s)",
                 (u["id"], uid, body)
             )
             db().commit()
@@ -656,8 +659,8 @@ def chat(uid):
 
     msgs = db().execute("""
         SELECT * FROM messages
-        WHERE (sender=? AND receiver=?)
-           OR (sender=? AND receiver=?)
+        WHERE (sender=%s AND receiver=%s)
+           OR (sender=%s AND receiver=%s)
         ORDER BY id DESC LIMIT 100
     """, (u["id"], uid, uid, u["id"])).fetchall()[::-1]
 
@@ -675,7 +678,7 @@ def block(uid):
     u, p = partner(uid)
 
     db().execute(
-        "INSERT OR IGNORE INTO blocks VALUES(?,?)",
+        "INSERT INTO blocks(uid,other) VALUES(%s,%s) ON CONFLICT DO NOTHING",
         (u["id"], uid)
     )
     db().commit()
@@ -689,7 +692,7 @@ def report(uid):
 
     if reason:
         db().execute(
-            "INSERT INTO reports(uid,other,reason) VALUES(?,?,?)",
+            "INSERT INTO reports(uid,other,reason) VALUES(%s,%s,%s)",
             (u["id"], uid, reason)
         )
         db().commit()
@@ -712,7 +715,7 @@ def admin():
             rid = request.form.get("rid", type=int)
 
             report_row = db().execute(
-                "SELECT other FROM reports WHERE id=? AND status='pending'",
+                "SELECT other FROM reports WHERE id=%s AND status='pending'",
                 (rid,)
             ).fetchone()
 
@@ -721,12 +724,12 @@ def admin():
 
             if action == "report_ban":
                 db().execute(
-                    "UPDATE users SET banned=1 WHERE id=? AND admin=0",
+                    "UPDATE users SET banned=1 WHERE id=%s AND admin=0",
                     (report_row["other"],)
                 )
 
             db().execute(
-                "UPDATE reports SET status=?, reviewed=CURRENT_TIMESTAMP WHERE id=?",
+                "UPDATE reports SET status=%s, reviewed=CURRENT_TIMESTAMP WHERE id=%s",
                 (
                     "banned" if action == "report_ban" else "dismissed",
                     rid
@@ -736,7 +739,7 @@ def admin():
         elif action == "verify":
             pending = db().execute("""
                 SELECT 1 FROM selfies
-                WHERE uid=? AND status='pending' AND image IS NOT NULL
+                WHERE uid=%s AND status='pending' AND image IS NOT NULL
             """, (uid,)).fetchone()
 
             if not pending:
@@ -744,46 +747,46 @@ def admin():
 
             db().execute("""
                 UPDATE users SET verified=1
-                WHERE id=? AND admin=0 AND banned=0
+                WHERE id=%s AND admin=0 AND banned=0
                   AND id IN (SELECT uid FROM profile_photos)
             """, (uid,))
 
             db().execute(
-                "UPDATE selfies SET status='approved',image=NULL WHERE uid=?",
+                "UPDATE selfies SET status='approved',image=NULL WHERE uid=%s",
                 (uid,)
             )
 
         elif action == "reject":
             db().execute(
-                "UPDATE selfies SET status='rejected',image=NULL WHERE uid=?",
+                "UPDATE selfies SET status='rejected',image=NULL WHERE uid=%s",
                 (uid,)
             )
             db().execute(
-                "UPDATE users SET verified=0 WHERE id=? AND admin=0",
+                "UPDATE users SET verified=0 WHERE id=%s AND admin=0",
                 (uid,)
             )
 
         elif action == "adult_verify":
             db().execute("""
                 UPDATE users SET adult_verified=1
-                WHERE id=? AND admin=0 AND verified=1 AND banned=0
+                WHERE id=%s AND admin=0 AND verified=1 AND banned=0
             """, (uid,))
 
         elif action == "adult_revoke":
             db().execute(
-                "UPDATE users SET adult_verified=0 WHERE id=? AND admin=0",
+                "UPDATE users SET adult_verified=0 WHERE id=%s AND admin=0",
                 (uid,)
             )
 
         elif action == "ban":
             db().execute(
-                "UPDATE users SET banned=1 WHERE id=? AND admin=0",
+                "UPDATE users SET banned=1 WHERE id=%s AND admin=0",
                 (uid,)
             )
 
         elif action == "unverify":
             db().execute(
-                "UPDATE users SET verified=0 WHERE id=? AND admin=0",
+                "UPDATE users SET verified=0 WHERE id=%s AND admin=0",
                 (uid,)
             )
 
@@ -893,19 +896,19 @@ def profile_photo_upload():
     d = db()
 
     d.execute("""
-        INSERT INTO profile_photos(uid,image) VALUES(?,?)
+        INSERT INTO profile_photos(uid,image) VALUES(%s,%s)
         ON CONFLICT(uid) DO UPDATE SET
             image=excluded.image, updated=CURRENT_TIMESTAMP
     """, (u["id"], image_data))
 
     d.execute(
-        "UPDATE users SET verified=0 WHERE id=? AND admin=0",
+        "UPDATE users SET verified=0 WHERE id=%s AND admin=0",
         (u["id"],)
     )
 
     d.execute("""
         UPDATE selfies SET status='rejected', image=NULL
-        WHERE uid=? AND status='approved'
+        WHERE uid=%s AND status='approved'
     """, (u["id"],))
 
     d.commit()
@@ -915,7 +918,7 @@ def profile_photo_upload():
 @app.get("/profile-photo/<int:uid>")
 def view_profile_photo(uid):
     row = db().execute(
-        "SELECT image FROM profile_photos WHERE uid=?",
+        "SELECT image FROM profile_photos WHERE uid=%s",
         (uid,)
     ).fetchone()
 
@@ -925,7 +928,7 @@ def view_profile_photo(uid):
     viewer = me()
 
     owner = db().execute(
-        "SELECT verified,banned FROM users WHERE id=? AND admin=0",
+        "SELECT verified,banned FROM users WHERE id=%s AND admin=0",
         (uid,)
     ).fetchone()
 
@@ -935,7 +938,7 @@ def view_profile_photo(uid):
         abort(403)
 
     return Response(
-        row["image"],
+        bytes(row["image"]),
         mimetype="image/jpeg",
         headers={"Cache-Control": "no-store"}
     )
@@ -949,7 +952,7 @@ def admin_profile_photo(uid):
         abort(403)
 
     row = db().execute(
-        "SELECT image FROM profile_photos WHERE uid=?",
+        "SELECT image FROM profile_photos WHERE uid=%s",
         (uid,)
     ).fetchone()
 
@@ -957,7 +960,7 @@ def admin_profile_photo(uid):
         abort(404)
 
     return Response(
-        row["image"],
+        bytes(row["image"]),
         mimetype="image/jpeg",
         headers={"Cache-Control": "no-store"}
     )
@@ -971,7 +974,7 @@ def selfie_upload():
         abort(403)
 
     if not db().execute(
-        "SELECT 1 FROM profile_photos WHERE uid=?",
+        "SELECT 1 FROM profile_photos WHERE uid=%s",
         (u["id"],)
     ).fetchone():
         abort(400, description="पहले प्रोफाइल फोटो अपलोड करें।")
@@ -987,7 +990,7 @@ def selfie_upload():
     image_data = read_image_upload(selfie_file)
 
     db().execute("""
-        INSERT INTO selfies(uid,image,status) VALUES(?,?,'pending')
+        INSERT INTO selfies(uid,image,status) VALUES(%s,%s,'pending')
         ON CONFLICT(uid) DO UPDATE SET
           image=excluded.image,
           status='pending',
@@ -1006,7 +1009,7 @@ def view_selfie(uid):
         abort(403)
 
     row = db().execute(
-        "SELECT image FROM selfies WHERE uid=? AND status='pending'",
+        "SELECT image FROM selfies WHERE uid=%s AND status='pending'",
         (uid,)
     ).fetchone()
 
@@ -1014,7 +1017,7 @@ def view_selfie(uid):
         abort(404)
 
     return Response(
-        row["image"],
+        bytes(row["image"]),
         mimetype="image/jpeg",
         headers={"Cache-Control": "no-store"}
     )
@@ -1028,7 +1031,7 @@ def call_for(call_id):
         abort(403)
 
     call_row = db().execute(
-        "SELECT * FROM calls WHERE id=?",
+        "SELECT * FROM calls WHERE id=%s",
         (call_id,)
     ).fetchone()
 
@@ -1086,8 +1089,8 @@ def invite_call(uid):
     call_id = secrets.token_urlsafe(24)
 
     db().execute(
-        "INSERT INTO calls(id,caller,callee,status,created) "
-        "VALUES(?,?,?,'invited',?)",
+        """INSERT INTO calls(id,caller,callee,status,created)
+           VALUES(%s,%s,%s,'invited',%s)""",
         (call_id, u["id"], uid, time.time())
     )
 
@@ -1121,7 +1124,7 @@ def incoming():
     rows = db().execute("""
         SELECT c.id, u.name
         FROM calls c JOIN users u ON u.id=c.caller
-        WHERE c.callee=? AND c.status='invited' AND c.created>?
+        WHERE c.callee=%s AND c.status='invited' AND c.created>%s
           AND u.banned=0 AND u.verified=1
     """, (u["id"], time.time() - 120)).fetchall()
 
@@ -1137,19 +1140,19 @@ def call_action(call_id):
     if action == "end":
         settle_earning(call_row)
         db().execute(
-            "UPDATE calls SET status='ended' WHERE id=?",
+            "UPDATE calls SET status='ended' WHERE id=%s",
             (call_id,)
         )
 
     elif action == "accept" and u["id"] == call_row["callee"] and state == "invited":
         db().execute(
-            "UPDATE calls SET status='accepted' WHERE id=? AND status='invited'",
+            "UPDATE calls SET status='accepted' WHERE id=%s AND status='invited'",
             (call_id,)
         )
 
     elif action == "start" and u["id"] == call_row["caller"] and state == "accepted":
         db().execute(
-            "UPDATE calls SET started=? WHERE id=? AND started IS NULL",
+            "UPDATE calls SET started=%s WHERE id=%s AND started IS NULL",
             (time.time(), call_id)
         )
 
@@ -1170,7 +1173,7 @@ def call_status(call_id):
 
     signals = db().execute("""
         SELECT id,payload FROM signals
-        WHERE call_id=? AND sender<>? AND id>?
+        WHERE call_id=%s AND sender<>%s AND id>%s
         ORDER BY id LIMIT 100
     """, (call_id, u["id"], after)).fetchall() if state == "accepted" else []
 
@@ -1222,7 +1225,7 @@ def signal(call_id):
         abort(400)
 
     db().execute(
-        "INSERT INTO signals(call_id,sender,payload) VALUES(?,?,?)",
+        "INSERT INTO signals(call_id,sender,payload) VALUES(%s,%s,%s)",
         (call_id, u["id"], payload)
     )
 
@@ -1264,10 +1267,13 @@ def razor(path, data=None):
 
 # Wallet
 def balance(uid):
-    return db().execute(
-        "SELECT COALESCE(SUM(delta),0) FROM token_ledger WHERE uid=?",
+    row = db().execute(
+        """SELECT COALESCE(SUM(delta),0) AS total
+           FROM token_ledger WHERE uid=%s""",
         (uid,)
-    ).fetchone()[0]
+    ).fetchone()
+
+    return row["total"]
 
 
 @app.get("/wallet")
@@ -1296,7 +1302,7 @@ def wallet_order():
     order_id = result["id"]
 
     db().execute(
-        "INSERT INTO wallet_orders(id,uid) VALUES(?,?)",
+        "INSERT INTO wallet_orders(id,uid) VALUES(%s,%s)",
         (order_id, u["id"])
     )
 
@@ -1326,7 +1332,7 @@ def wallet_confirm():
     secret = os.environ.get("RAZORPAY_KEY_SECRET", "")
 
     order = db().execute(
-        "SELECT * FROM wallet_orders WHERE id=? AND uid=?",
+        "SELECT * FROM wallet_orders WHERE id=%s AND uid=%s",
         (order_id, u["id"])
     ).fetchone()
 
@@ -1358,19 +1364,20 @@ def wallet_confirm():
 
     try:
         changed = d.execute("""
-            UPDATE wallet_orders SET credited=1,payment_id=?
-            WHERE id=? AND uid=? AND credited=0
+            UPDATE wallet_orders SET credited=1,payment_id=%s
+            WHERE id=%s AND uid=%s AND credited=0
         """, (payment_id, order_id, u["id"])).rowcount
 
         if changed:
             d.execute(
-                "INSERT INTO token_ledger(uid,delta,reference) VALUES(?,250,?)",
+                """INSERT INTO token_ledger(uid,delta,reference)
+                   VALUES(%s,250,%s)""",
                 (u["id"], "payment:" + payment_id)
             )
 
         d.commit()
 
-    except sqlite3.IntegrityError:
+    except psycopg.IntegrityError:
         d.rollback()
         abort(409)
 
@@ -1380,23 +1387,33 @@ def wallet_confirm():
 @app.post("/call/<call_id>/spend")
 def spend(call_id):
     u, call_row = call_for(call_id)
-
+    
     if u["id"] != call_row["caller"]:
         abort(403)
 
     d = db()
-    d.execute("BEGIN IMMEDIATE")
+
+    # User row lock keeps simultaneous wallet spending safe.
+    d.execute(
+        "SELECT id FROM users WHERE id=%s FOR UPDATE",
+        (u["id"],)
+    )
 
     call_row = d.execute(
-        "SELECT * FROM calls WHERE id=?",
+        "SELECT * FROM calls WHERE id=%s FOR UPDATE",
         (call_id,)
     ).fetchone()
+
+    if not call_row:
+        d.rollback()
+        abort(404)
 
     if call_row["paid_at"] and call_row["status"] == "accepted":
         d.commit()
         return {"ok": True, "balance": balance(u["id"])}
 
-    if call_state(call_row) != "payment" or time.time() > call_row["started"] + 180:
+    if (call_state(call_row) != "payment"
+            or time.time() > call_row["started"] + 180):
         d.rollback()
         abort(403)
 
@@ -1405,12 +1422,13 @@ def spend(call_id):
         return {"error": "No tokens"}, 409
 
     d.execute(
-        "INSERT INTO token_ledger(uid,delta,reference) VALUES(?,-50,?)",
+        """INSERT INTO token_ledger(uid,delta,reference)
+           VALUES(%s,-50,%s)""",
         (u["id"], "call:" + call_id)
     )
 
     d.execute(
-        "UPDATE calls SET paid_at=? WHERE id=?",
+        "UPDATE calls SET paid_at=%s WHERE id=%s",
         (time.time(), call_id)
     )
 
@@ -1424,7 +1442,9 @@ def settle_earning(call_row):
             and time.time() >= call_row["paid_at"] + 300):
 
         db().execute(
-            "INSERT OR IGNORE INTO earning_ledger(uid,delta,reference) VALUES(?,250,?)",
+            """INSERT INTO earning_ledger(uid,delta,reference)
+               VALUES(%s,250,%s)
+               ON CONFLICT(reference) DO NOTHING""",
             (call_row["callee"], "call:" + call_row["id"])
         )
 
@@ -1434,8 +1454,8 @@ def settle_earning(call_row):
 def settle_user(uid):
     rows = db().execute("""
         SELECT * FROM calls
-        WHERE callee=? AND paid_at IS NOT NULL
-          AND status='accepted' AND paid_at+300<=?
+        WHERE callee=%s AND paid_at IS NOT NULL
+          AND status='accepted' AND paid_at+300<=%s
     """, (uid, time.time())).fetchall()
 
     for call_row in rows:
@@ -1443,10 +1463,13 @@ def settle_user(uid):
 
 
 def earnings(uid):
-    return db().execute(
-        "SELECT COALESCE(SUM(delta),0) FROM earning_ledger WHERE uid=?",
+    row = db().execute(
+        """SELECT COALESCE(SUM(delta),0) AS total
+           FROM earning_ledger WHERE uid=%s""",
         (uid,)
-    ).fetchone()[0]
+    ).fetchone()
+
+    return row["total"]
 
 
 @app.get("/earnings")
@@ -1459,7 +1482,7 @@ def earning_page():
     settle_user(u["id"])
 
     rows = db().execute(
-        "SELECT * FROM withdrawals WHERE uid=? ORDER BY id DESC",
+        "SELECT * FROM withdrawals WHERE uid=%s ORDER BY id DESC",
         (u["id"],)
     ).fetchall()
 
@@ -1493,20 +1516,34 @@ def withdraw():
     settle_user(u["id"])
 
     d = db()
-    d.execute("BEGIN IMMEDIATE")
+
+    # Lock the user row to prevent two simultaneous withdrawals.
+    d.execute(
+        "SELECT id FROM users WHERE id=%s FOR UPDATE",
+        (u["id"],)
+    )
 
     if earnings(u["id"]) < amount:
         d.rollback()
         abort(400)
 
     cur = d.execute(
-        "INSERT INTO withdrawals(uid,tokens,upi_id) VALUES(?,?,?)",
+        """INSERT INTO withdrawals(uid,tokens,upi_id)
+           VALUES(%s,%s,%s) RETURNING id""",
         (u["id"], amount, upi)
     )
 
+    withdrawal_row = cur.fetchone()
+    withdrawal_id = withdrawal_row["id"]
+
     d.execute(
-        "INSERT INTO earning_ledger(uid,delta,reference) VALUES(?,?,?)",
-        (u["id"], -amount, "withdraw:" + str(cur.lastrowid))
+        """INSERT INTO earning_ledger(uid,delta,reference)
+           VALUES(%s,%s,%s)""",
+        (
+            u["id"],
+            -amount,
+            "withdraw:" + str(withdrawal_id)
+        )
     )
 
     d.commit()
@@ -1528,10 +1565,11 @@ def admin_withdrawals():
             abort(400)
 
         d = db()
-        d.execute("BEGIN IMMEDIATE")
 
         row = d.execute(
-            "SELECT * FROM withdrawals WHERE id=? AND status='pending'",
+            """SELECT * FROM withdrawals
+               WHERE id=%s AND status='pending'
+               FOR UPDATE""",
             (withdrawal_id,)
         ).fetchone()
 
@@ -1541,7 +1579,9 @@ def admin_withdrawals():
 
         if action == "reject":
             d.execute(
-                "INSERT INTO earning_ledger(uid,delta,reference) VALUES(?,?,?)",
+                """INSERT INTO earning_ledger(uid,delta,reference)
+                   VALUES(%s,%s,%s)
+                   ON CONFLICT(reference) DO NOTHING""",
                 (
                     row["uid"],
                     row["tokens"],
@@ -1550,7 +1590,7 @@ def admin_withdrawals():
             )
 
         d.execute(
-            "UPDATE withdrawals SET status=? WHERE id=?",
+            "UPDATE withdrawals SET status=%s WHERE id=%s",
             (
                 "paid" if action == "paid" else "rejected",
                 withdrawal_id
