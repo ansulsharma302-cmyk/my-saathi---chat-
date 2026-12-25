@@ -1,4 +1,3 @@
-
 import os
 import sqlite3
 import secrets
@@ -11,10 +10,11 @@ import urllib.error
 import base64
 import hmac
 import hashlib
+import warnings
 
 from io import BytesIO
 from flask import Flask, request, session, redirect, render_template, abort, g, Response
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
@@ -29,6 +29,9 @@ if os.environ.get("HTTPS") == "1":
     app.config["SESSION_COOKIE_SECURE"] = True
 
 DB = os.path.join(os.path.dirname(__file__), "chat.db")
+
+# Pillow safety limit. Large phone photos are resized before saving.
+Image.MAX_IMAGE_PIXELS = 80000000
 
 
 def db():
@@ -537,11 +540,8 @@ def admin():
     )
 
 
-# PHOTO UPLOAD: AUTO RESIZE LARGE IMAGES
-
+# PHOTO UPLOAD: accept JPG, PNG and WEBP; resize large images automatically.
 MAX_PHOTO_SIZE = 10 * 1024 * 1024
-MAX_IMAGE_PIXELS = 80000000
-Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 
 def read_image_upload(file_storage):
@@ -554,8 +554,10 @@ def read_image_upload(file_storage):
         abort(400, description="फोटो 10 MB से छोटी होनी चाहिए।")
 
     try:
+        # Some very large images trigger a Pillow warning. They are resized
+        # after loading; Pillow's hard decompression-bomb limit still applies.
         with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
 
             im = Image.open(BytesIO(raw))
 
@@ -564,43 +566,52 @@ def read_image_upload(file_storage):
 
             im.load()
 
-            # Correct mobile camera orientation
+            # Apply the orientation saved by mobile camera apps.
             im = ImageOps.exif_transpose(im)
 
-            # Keep transparency on a white background
+            # Flatten transparent PNG/WEBP onto a white background.
             if im.mode in ("RGBA", "LA") or (
                 im.mode == "P" and "transparency" in im.info
             ):
-                im = im.convert("RGBA")
-                background = Image.new("RGBA", im.size, "WHITE")
-                background.alpha_composite(im)
+                rgba = im.convert("RGBA")
+                background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                background.alpha_composite(rgba)
                 im = background.convert("RGB")
             else:
                 im = im.convert("RGB")
 
-            # Automatically reduce large resolution
+            # Resize before storing so large phone-camera dimensions are accepted.
             im.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
 
             output = BytesIO()
-
-            im.save(
-                output,
-                format="JPEG",
-                quality=85,
-                optimize=True
-            )
-
+            im.save(output, format="JPEG", quality=85, optimize=True)
             return output.getvalue()
 
     except (
         UnidentifiedImageError,
         OSError,
         ValueError,
-        Image.DecompressionBombError,
-        Image.DecompressionBombWarning
+        Image.DecompressionBombError
     ):
-        abort(400, description="फोटो सही नहीं है। दूसरी JPG या PNG फोटो चुनें।")
+        abort(400, description="फोटो सही नहीं है। दूसरी JPG, JPEG या PNG फोटो चुनें।")
 
+
+@app.post("/profile-photo")
+def profile_photo_upload():
+    u = me()
+
+    if not u or u["admin"] or u["verified"]:
+        abort(403)
+
+    photo = request.files.get("profile_photo")
+
+    if not photo or not photo.filename:
+        photo = request.files.get("camera_photo")
+
+    if not photo or not photo.filename:
+        abort(400, description="Gallery या Camera से फोटो चुनें।")
+
+    image_data = read_image_upload(photo)
 
     d = db()
 
