@@ -30,8 +30,8 @@ app.config.update(
 if os.environ.get("HTTPS") == "1":
     app.config["SESSION_COOKIE_SECURE"] = True
 
-DB = os.path.join(os.path.dirname(__file__), "chat.db")
 
+DATABASE_URL = os.environ.get("DATABASE_URL")
 Image.MAX_IMAGE_PIXELS = 80000000
 
 
