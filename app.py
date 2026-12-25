@@ -53,7 +53,8 @@ def close_db(error):
 # Database tables
 with app.app_context():
     d = db()
-    d.executescript("""
+    with d.cursor() as cur:
+        cur.execute("""
     CREATE TABLE IF NOT EXISTS users(
         id INTEGER PRIMARY KEY,
         name TEXT NOT NULL,
