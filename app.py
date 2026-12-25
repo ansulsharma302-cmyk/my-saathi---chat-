@@ -537,65 +537,70 @@ def admin():
     )
 
 
-# PHOTO UPLOAD: MAXIMUM 10 MB
+# PHOTO UPLOAD: AUTO RESIZE LARGE IMAGES
+
+MAX_PHOTO_SIZE = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 80000000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
 
 def read_image_upload(file_storage):
-    raw = file_storage.read(10 * 1024 * 1024 + 1)
+    raw = file_storage.read(MAX_PHOTO_SIZE + 1)
 
-    if not raw or len(raw) > 10 * 1024 * 1024:
+    if not raw:
+        abort(400, description="कृपया फोटो चुनें।")
+
+    if len(raw) > MAX_PHOTO_SIZE:
         abort(400, description="फोटो 10 MB से छोटी होनी चाहिए।")
 
     try:
-        im = Image.open(BytesIO(raw))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
 
-        if im.format not in ("JPEG", "PNG", "WEBP"):
-            abort(400, description="केवल JPG, JPEG, PNG या WEBP फोटो अपलोड करें।")
+            im = Image.open(BytesIO(raw))
 
-        if im.width * im.height > 16000000:
-            abort(400, description="फोटो का रिजॉल्यूशन बहुत बड़ा है।")
+            if im.format not in ("JPEG", "PNG", "WEBP"):
+                abort(400, description="केवल JPG, JPEG, PNG या WEBP फोटो अपलोड करें।")
 
-        im.load()
-        im.thumbnail((1200, 1200))
-        im = im.convert("RGB")
+            im.load()
 
-        output = BytesIO()
-        im.save(output, format="JPEG", quality=85)
+            # Correct mobile camera orientation
+            im = ImageOps.exif_transpose(im)
 
-        return output.getvalue()
+            # Keep transparency on a white background
+            if im.mode in ("RGBA", "LA") or (
+                im.mode == "P" and "transparency" in im.info
+            ):
+                im = im.convert("RGBA")
+                background = Image.new("RGBA", im.size, "WHITE")
+                background.alpha_composite(im)
+                im = background.convert("RGB")
+            else:
+                im = im.convert("RGB")
 
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
-        abort(400, description="फोटो सही नहीं है। दूसरी फोटो चुनें।")
+            # Automatically reduce large resolution
+            im.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
 
+            output = BytesIO()
 
-        im.load()
-        im.thumbnail((1200, 1200))
-        im = im.convert("RGB")
+            im.save(
+                output,
+                format="JPEG",
+                quality=85,
+                optimize=True
+            )
 
-        output = BytesIO()
-        im.save(output, format="JPEG", quality=85)
+            return output.getvalue()
 
-        return output.getvalue()
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning
+    ):
+        abort(400, description="फोटो सही नहीं है। दूसरी JPG या PNG फोटो चुनें।")
 
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
-        abort(400, description="फोटो सही नहीं है। दूसरी फोटो चुनें।")
-
-
-@app.post("/profile-photo")
-def profile_photo_upload():
-    u = me()
-
-    if not u or u["admin"] or u["verified"]:
-        abort(403)
-
-    photo = request.files.get("profile_photo")
-
-    if not photo or not photo.filename:
-        photo = request.files.get("camera_photo")
-
-    if not photo or not photo.filename:
-        abort(400, description="Gallery या Camera से फोटो चुनें।")
-
-    image_data = read_image_upload(photo)
 
     d = db()
 
