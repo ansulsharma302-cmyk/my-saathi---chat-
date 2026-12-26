@@ -1366,6 +1366,10 @@ def ai_girls():
       <section><h2>अभी AI companion उपलब्ध नहीं है</h2>
       <p>Admin को Render में AI_GIRLS_JSON या TAVUS_PAL_ID सेट करना होगा।</p></section>
     {% endfor %}
+    <form method="post" action="/ai-call/test-tokens">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit">50 Test Tokens लें</button>
+</form>
     <p><a href="/">Home</a> <a href="/wallet">Token Wallet</a></p>
     </body></html>
     """, girls=[{"id": g["id"], "name": g["name"], "description": g["description"]} for g in girls], csrf=session.get("csrf", ""))
