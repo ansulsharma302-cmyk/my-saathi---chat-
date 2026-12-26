@@ -1265,6 +1265,32 @@ def signal(call_id):
     return {"ok": True}
 
 
+@app.post("/ai-call/test-tokens")
+def ai_test_tokens():
+    u = me()
+
+    if (not u or u["admin"] or not u["verified"]
+            or not u["adult_verified"]):
+        abort(403)
+
+    if os.environ.get("ENABLE_TEST_TOKENS") != "1":
+        abort(404)
+
+    d = db()
+    d.execute(
+        "SELECT id FROM users WHERE id=%s FOR UPDATE",
+        (u["id"],)
+    )
+
+    d.execute("""
+        INSERT INTO token_ledger(uid,delta,reference)
+        VALUES(%s,50,%s)
+        ON CONFLICT(reference) DO NOTHING
+    """, (u["id"], "test-grant:" + str(u["id"])))
+
+    d.commit()
+    return redirect("/ai-girls")
+
 # AI video calls (Tavus)
 # Configure AI_GIRLS_JSON as a JSON array in Render environment variables.
 # Example: [{"id":"maya","name":"Maya","description":"Friendly Hindi companion","pal_id":"TAVUS_PAL_ID_VALUE"}]
