@@ -1611,8 +1611,9 @@ PUBLIC_CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "richirich9009@gmail.com"
 # Phone number intentionally omitted until the business provides one.
 PUBLIC_CONTACT_PHONE = os.environ.get("CONTACT_PHONE", "").strip()
 PUBLIC_BUSINESS_ADDRESS = os.environ.get(
-    "BUSINESS_ADDRESS", "Online service; no physical office address provided."
+    "BUSINESS_ADDRESS", "No physical office address provided."
 ).strip()
+PUBLIC_EFFECTIVE_DATE = "26 December 2026"
 PUBLIC_REFUND_POLICY = os.environ.get(
     "REFUND_POLICY_TEXT",
     "If money is deducted from a user's bank account, card or UPI but the "
@@ -1688,7 +1689,7 @@ footer a{color:var(--brand);margin:0 7px}
 {% elif page == 'contact' %}
 <section class="panel"><h1>Contact Us</h1>
 <p>For account, payment or technical support, contact us using the details below.</p>
-<p><strong>Email:</strong> {{ contact_email }}</p>{% if contact_phone %}<p><strong>Phone:</strong> {{ contact_phone }}</p>{% endif %}<p><strong>Business address:</strong> {{ business_address }}</p>
+<p><strong>Email:</strong> {{ contact_email }}</p>{% if contact_phone %}<p><strong>Phone:</strong> {{ contact_phone }}</p>{% endif %}<p><strong>Physical office address:</strong> {{ business_address }}</p>
 <form method="post" action="/contact">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label for="cname">Name</label><input id="cname" name="name" maxlength="80" required>
@@ -1700,24 +1701,29 @@ footer a{color:var(--brand);margin:0 7px}
 </section>
 {% elif page == 'privacy' %}
 <section class="panel"><h1>Privacy Policy</h1>
-<p>{{ business_name }} may process account details such as name, email, profile information, messages, reports, call activity and wallet/payment records to operate and secure the service.</p>
-<p>Payment credentials are processed by the payment provider; do not send card, UPI PIN or banking passwords to our support team. We use information for account operation, safety, fraud prevention, support and legal compliance.</p>
-<p>Information may be shared with service providers where necessary to operate the platform, process payments, deliver communications or comply with law. We apply reasonable safeguards, but no online service can guarantee absolute security.</p>
-<p>For privacy requests, contact {{ contact_email }}. Add your actual retention, deletion, grievance and data-protection practices before publishing this policy.</p>
-<p><strong>Business:</strong> {{ business_name }} — {{ business_address }}</p>
+<p><strong>Effective date:</strong> {{ effective_date }}</p>
+<p>{{ business_name }} may process account details such as name, email, profile information, messages, reports, call activity and wallet/payment records to provide, maintain and secure the service.</p>
+<p>We use information for account operation, customer support, payment and wallet management, safety, fraud prevention, dispute handling and compliance with legal obligations. Payment credentials are handled by the relevant payment provider. Do not send card details, UPI PINs, OTPs or banking passwords to our support team.</p>
+<p>We may share the minimum information necessary with service providers that help us host and operate the platform, process payments or deliver communications, and with authorities where disclosure is required by law. We do not describe this as a sale of your personal information.</p>
+<p><strong>Data retention:</strong> We retain personal information only for as long as reasonably necessary for the purposes described in this policy, including operating your account, maintaining wallet/payment records, resolving disputes, preventing fraud and meeting legal requirements. Different records may need to be kept for different periods.</p>
+<p><strong>Access, correction and deletion requests:</strong> You may request access to, correction of or deletion of your personal information by emailing {{ contact_email }} from your registered email address. Include your account email and describe the request. We may ask for reasonable information to verify your identity. We will review the request and explain if any information must be retained for legal, security, fraud-prevention or dispute-resolution reasons.</p>
+<p><strong>Privacy complaints and grievance contact:</strong> For a privacy concern or grievance, email {{ contact_email }} with the subject “Privacy Request” or “Privacy Grievance”. Please include enough detail for us to understand and review the issue, but do not include passwords, OTPs or payment credentials.</p>
+<p>We use reasonable safeguards to protect information. However, no online service or method of transmission can guarantee absolute security. You are responsible for keeping your login credentials confidential and notifying us if you suspect unauthorized account access.</p>
+<p><strong>Business:</strong> {{ business_name }}. <strong>Physical office address:</strong> {{ business_address }}</p>
 </section>
 {% elif page == 'terms' %}
 <section class="panel"><h1>Terms &amp; Conditions</h1>
 <p>By using {{ business_name }}, you agree to use the service lawfully and respectfully. The service is intended for adults aged 18 or older.</p>
 <ul><li>Provide accurate account information and protect your login credentials.</li><li>Do not harass, threaten, impersonate, exploit or share unlawful content.</li><li>Do not misuse the platform, attempt unauthorized access or interfere with its operation.</li><li>Accounts may be restricted or suspended for safety, fraud, policy violations or legal reasons.</li><li>Wallet tokens are platform credits and are not cash or a bank balance. Their use is subject to the pricing and refund policy.</li><li>Third-party payment processing is subject to the payment provider's terms.</li></ul>
-<p>For support, contact {{ contact_email }}. Business address: {{ business_address }}.</p>
-<p>Publish the effective date and have these terms reviewed for your business and applicable law before launch.</p>
+<p>For support, contact {{ contact_email }}. <strong>Physical office address:</strong> {{ business_address }}</p>
+<p><strong>Effective date:</strong> {{ effective_date }}</p>
+<p>We may update these terms when the service or applicable requirements change. The updated version will be published on this page with a revised effective date. Your continued use of the service after an update means you accept the updated terms, to the extent permitted by applicable law.</p>
 </section>
 {% elif page == 'refund' %}
 <section class="panel"><h1>Refund &amp; Cancellation Policy</h1>
 <p>{{ refund_policy }}</p>
 <p>For a payment issue, contact {{ contact_email }} with the registered email, payment/order reference and a description of the issue. Do not share passwords, OTPs or UPI PINs.</p>
-<p><strong>Business:</strong> {{ business_name }} — {{ business_address }}</p>
+<p><strong>Business:</strong> {{ business_name }}. <strong>Physical office address:</strong> {{ business_address }}</p>
 </section>
 {% endif %}
 </main>
@@ -1738,6 +1744,7 @@ def public_page(page, page_title):
         contact_email=PUBLIC_CONTACT_EMAIL,
         contact_phone=PUBLIC_CONTACT_PHONE,
         business_address=PUBLIC_BUSINESS_ADDRESS,
+        effective_date=PUBLIC_EFFECTIVE_DATE,
         refund_policy=PUBLIC_REFUND_POLICY,
         csrf=session.get("csrf", ""),
         sent=False
@@ -1781,7 +1788,7 @@ def public_contact():
             PUBLIC_PAGE, page="contact", page_title="Contact Us",
             business_name=PUBLIC_BUSINESS_NAME, contact_email=PUBLIC_CONTACT_EMAIL,
             contact_phone=PUBLIC_CONTACT_PHONE, business_address=PUBLIC_BUSINESS_ADDRESS,
-            refund_policy=PUBLIC_REFUND_POLICY, csrf=session.get("csrf", ""), sent=True
+            effective_date=PUBLIC_EFFECTIVE_DATE, refund_policy=PUBLIC_REFUND_POLICY, csrf=session.get("csrf", ""), sent=True
         )
     return public_page("contact", "Contact Us")
 
