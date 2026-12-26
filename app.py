@@ -330,13 +330,33 @@ def home():
         ).fetchone()
     )
 
-    return render_template(
+    html = render_template(
         "page.html",
         page="home",
         people=people,
         selfie=selfie,
-        profile_photo=profile_photo
+        profile_photo=profile_photo,
+        ai_girls=[{"id": g["id"], "name": g["name"], "description": g["description"]} for g in configured_ai_girls()]
     )
+
+    # Add an AI-companions entry to the existing home page without requiring
+    # changes to the user's existing page.html template.
+    if u["verified"] and u["adult_verified"] and not u["admin"]:
+        ai_card = (
+            '<section style="background:#fff;border-radius:16px;padding:16px;margin:12px 0;'
+            'box-shadow:0 2px 10px #2b17400b">'
+            '<h2>🤖 AI Companions</h2>'
+            '<p style="color:#625b6b">ये AI companions हैं, real human users नहीं।</p>'
+            '<a href="/ai-girls" style="display:inline-block;background:#7935a5;color:#fff;'
+            'padding:12px 16px;border-radius:9px;text-decoration:none">AI Companions देखें</a>'
+            '</section>'
+        )
+        if "</body>" in html:
+            html = html.replace("</body>", ai_card + "</body>", 1)
+        else:
+            html += ai_card
+
+    return html
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -1246,27 +1266,83 @@ def signal(call_id):
 
 
 # AI video calls (Tavus)
-# Configure TAVUS_API_KEY and TAVUS_PAL_ID in the hosting environment.
-# AI calls are clearly identified as AI; never present an AI avatar as a human.
+# Configure AI_GIRLS_JSON as a JSON array in Render environment variables.
+# Example: [{"id":"maya","name":"Maya","description":"Friendly Hindi companion","pal_id":"TAVUS_PAL_ID_VALUE"}]
+# If AI_GIRLS_JSON is not set, the legacy TAVUS_PAL_ID creates one AI companion.
+# AI companions must always be disclosed as AI, never presented as human users.
+def configured_ai_girls():
+    raw = os.environ.get("AI_GIRLS_JSON", "").strip()
+    configured = []
+    if raw:
+        try:
+            values = json.loads(raw)
+        except (TypeError, ValueError):
+            app.logger.error("AI_GIRLS_JSON is not valid JSON")
+            values = []
+        if isinstance(values, list):
+            for item in values[:20]:
+                if not isinstance(item, dict):
+                    continue
+                girl_id = str(item.get("id", "")).strip()
+                name = str(item.get("name", "")).strip()[:50]
+                description = str(item.get("description", "AI companion")).strip()[:160]
+                pal_id = str(item.get("pal_id", "")).strip()
+                if (re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", girl_id)
+                        and name and pal_id):
+                    configured.append({
+                        "id": girl_id,
+                        "name": name,
+                        "description": description or "AI companion",
+                        "pal_id": pal_id
+                    })
+    else:
+        legacy_pal = os.environ.get("TAVUS_PAL_ID", "").strip()
+        if legacy_pal:
+            configured.append({
+                "id": "saathi-ai",
+                "name": "Saathi AI",
+                "description": "Hindi aur English mein baat karne wali AI companion.",
+                "pal_id": legacy_pal
+            })
+    # Never expose provider PAL IDs to the browser.
+    return configured
+
+
 @app.get("/ai-girls")
 def ai_girls():
     u = me()
     if not u or u["admin"] or not u["verified"] or not u["adult_verified"]:
         abort(403)
+    girls = configured_ai_girls()
     return render_template_string("""
-    <!doctype html><html lang="hi"><meta charset="utf-8">
+    <!doctype html><html lang="hi"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Saathi Chat - AI Girls</title>
-    <body style="font-family:Arial;max-width:680px;margin:35px auto;padding:16px">
-    <h1>AI Girls</h1>
-    <p>Yahan aap AI avatar se live video conversation kar sakte hain.
-    Yeh AI interaction hai, real human caller nahi.</p>
-    <p><b>Charges:</b> 50 tokens / 5 minutes. Call shuru karne se pehle 50 tokens charge honge.</p>
-    <form method="post" action="/ai-call/start">
-      <button style="padding:12px 20px;font-size:16px" type="submit">Start AI Video Call</button>
-    </form><p><a href="/">Home</a> | <a href="/wallet">Wallet</a></p>
+    <title>Saathi Chat - AI Companions</title>
+    <style>
+      *{box-sizing:border-box}body{font:16px system-ui;background:#f5f1fa;color:#241c32;max-width:760px;margin:auto;padding:16px}
+      h1{color:#8439ad}article,section{background:white;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 2px 12px #241c3210}
+      button,a{font:inherit;border:0;border-radius:9px;padding:12px 16px;background:#7935a5;color:white;text-decoration:none;display:inline-block;cursor:pointer}
+      .muted{color:#625b6b}.tag{display:inline-block;background:#f0e6f7;color:#542276;padding:4px 9px;border-radius:99px;font-size:12px;font-weight:700}
+      .notice{background:#fff7df;padding:12px;border-radius:10px;color:#6d5414}
+    </style></head><body>
+    <h1>💜 AI Companions</h1>
+    <p class="notice"><b>स्पष्ट जानकारी:</b> ये AI companions हैं, असली इंसान नहीं। इनसे बातचीत AI द्वारा संचालित होती है।</p>
+    <p>वीडियो कॉल की कीमत: <b>50 tokens / अधिकतम 5 मिनट</b>। कॉल शुरू करने से पहले टोकन काटे जाएंगे। Tavus सेवा कॉल शुरू नहीं कर पाती है तो टोकन वापस जोड़े जाएंगे।</p>
+    {% for girl in girls %}
+      <article><span class="tag">AI COMPANION</span><h2>{{ girl.name }}</h2>
+      <p class="muted">{{ girl.description }}</p>
+      <form method="post" action="/ai-call/start">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="girl_id" value="{{ girl.id }}">
+        <button type="submit">50 Tokens में Video Call शुरू करें</button>
+      </form></article>
+    {% else %}
+      <section><h2>अभी AI companion उपलब्ध नहीं है</h2>
+      <p>Admin को Render में AI_GIRLS_JSON या TAVUS_PAL_ID सेट करना होगा।</p></section>
+    {% endfor %}
+    <p><a href="/">Home</a> <a href="/wallet">Token Wallet</a></p>
     </body></html>
-    """)
+    """, girls=[{"id": g["id"], "name": g["name"], "description": g["description"]} for g in girls], csrf=session.get("csrf", ""))
 
 
 @app.post("/ai-call/start")
@@ -1275,10 +1351,16 @@ def ai_call_start():
     if not u or u["admin"] or not u["verified"] or not u["adult_verified"]:
         abort(403)
 
+    girl_id = request.form.get("girl_id", "").strip()
+    girls = configured_ai_girls()
+    selected = next((girl for girl in girls if girl["id"] == girl_id), None)
+    if not selected:
+        abort(404, description="AI companion उपलब्ध नहीं है।")
+
     api_key = os.environ.get("TAVUS_API_KEY", "").strip()
-    pal_id = os.environ.get("TAVUS_PAL_ID", "").strip()
+    pal_id = selected["pal_id"]
     if not api_key or not pal_id:
-        abort(503, description="AI video service is not configured. Set TAVUS_API_KEY and TAVUS_PAL_ID.")
+        abort(503, description="AI video service is not configured. Set TAVUS_API_KEY and the selected PAL ID.")
 
     d = db()
     d.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (u["id"],))
@@ -1300,8 +1382,13 @@ def ai_call_start():
 
     payload = {
         "pal_id": pal_id,
-        "conversation_name": "Saathi AI conversation",
-        "conversational_context": "You are a friendly, respectful conversational AI. Speak naturally, support Hindi and English, and do not claim to be a human. Keep the interaction suitable for adults and follow safety boundaries.",
+        "conversation_name": "Saathi AI - " + selected["name"],
+        "conversational_context": (
+            "You are an AI companion named " + selected["name"] + ". "
+            "You must be transparent that you are an AI, not a human. "
+            "Speak naturally in Hindi and English, be friendly and respectful, "
+            "and follow safety boundaries."
+        ),
         "properties": {"max_call_duration": 300, "participant_left_timeout": 30, "enable_recording": False}
     }
     req = urllib.request.Request(
