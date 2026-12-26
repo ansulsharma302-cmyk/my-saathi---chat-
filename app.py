@@ -15,7 +15,7 @@ import hashlib
 import warnings
 
 from io import BytesIO
-from flask import Flask, request, session, redirect, render_template, abort, g, Response
+from flask import Flask, request, session, redirect, render_template, render_template_string, abort, g, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -282,7 +282,7 @@ def home():
     u = me()
 
     if not u:
-        return redirect("/login")
+        return render_template_string(PUBLIC_PAGE, page="home")
 
     people = []
 
@@ -1235,10 +1235,7 @@ def signal(call_id):
 
 # Razorpay
 def razor(path, data=None):
-    key = os.environ.get(
-        "RAZORPAY_KEY_ID",
-        "rzp_test_UFmc4Mld6zBUXz"
-    )
+    key = os.environ.get("RAZORPAY_KEY_ID", "").strip()
     secret = os.environ.get("RAZORPAY_KEY_SECRET")
 
     if not key or not secret:
@@ -1310,10 +1307,7 @@ def wallet_order():
 
     return {
         "order_id": order_id,
-        "key": os.environ.get(
-            "RAZORPAY_KEY_ID",
-            "rzp_test_UFmc4Mld6zBUXz"
-        ),
+        "key": os.environ.get("RAZORPAY_KEY_ID", "").strip(),
         "amount": 5000,
         "currency": "INR"
     }
@@ -1607,6 +1601,205 @@ def admin_withdrawals():
     """).fetchall()
 
     return render_template("withdrawals.html", rows=rows)
+
+
+# Public website pages (kept separate from the existing authenticated app).
+# Set these values as Render environment variables before submitting the site
+# for Razorpay website review.
+PUBLIC_BUSINESS_NAME = os.environ.get("BUSINESS_NAME", "Saathi Chat").strip()
+PUBLIC_CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "richirich9009@gmail.com").strip()
+# Phone number intentionally omitted until the business provides one.
+PUBLIC_CONTACT_PHONE = os.environ.get("CONTACT_PHONE", "").strip()
+PUBLIC_BUSINESS_ADDRESS = os.environ.get(
+    "BUSINESS_ADDRESS", "Online service; no physical office address provided."
+).strip()
+PUBLIC_REFUND_POLICY = os.environ.get(
+    "REFUND_POLICY_TEXT",
+    "If money is deducted from a user's bank account, card or UPI but the "
+    "corresponding wallet tokens are not credited, Saathi Chat will initiate "
+    "a full refund immediately after verifying the transaction. If the server "
+    "is down and the paid service cannot be provided, the user may request a "
+    "refund for the affected payment. Refunds will be sent to the original "
+    "payment method and the time taken by the bank/payment provider may vary. "
+    "For help, email richirich9009@gmail.com with the payment/order reference; "
+    "never share passwords, OTPs or UPI PINs."
+).strip()
+
+PUBLIC_PAGE = r"""
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page_title|default('Saathi Chat') }} | {{ business_name }}</title>
+<style>
+:root{color-scheme:light;--ink:#202536;--muted:#657084;--brand:#6654d9;--bg:#f5f6fb}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+header{background:#fff;border-bottom:1px solid #e7e8ef;position:sticky;top:0;z-index:5}
+nav{max-width:1080px;margin:auto;padding:14px 20px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.brand{font-size:20px;font-weight:800;color:var(--brand);text-decoration:none}
+.links{display:flex;gap:14px;flex-wrap:wrap}.links a{color:#394155;text-decoration:none;font-size:14px}
+main{max-width:900px;margin:38px auto;padding:0 18px}
+.hero,.panel{background:#fff;border:1px solid #e8e9f0;border-radius:18px;padding:30px;box-shadow:0 8px 30px #2025360a}
+.hero{text-align:center;padding:52px 28px}.hero h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:0 0 14px}
+p{color:var(--muted)}.actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.btn{display:inline-block;background:var(--brand);color:#fff;text-decoration:none;border:0;border-radius:10px;padding:12px 19px;font-weight:700;cursor:pointer}
+.btn.alt{background:#eeeaff;color:var(--brand)}.panel{margin-top:18px}.panel h1,.panel h2{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:18px}
+.tile{background:#fafaff;border:1px solid #ececf5;border-radius:13px;padding:18px}
+label{display:block;font-weight:700;margin:12px 0 5px}input,textarea{width:100%;padding:12px;border:1px solid #d9dce7;border-radius:9px;font:inherit}
+textarea{min-height:120px}footer{max-width:1080px;margin:30px auto;padding:20px;color:var(--muted);font-size:13px;text-align:center}
+footer a{color:var(--brand);margin:0 7px}
+.notice{padding:12px;background:#fff7df;border-radius:10px;color:#6d5414;font-size:14px}
+@media(max-width:600px){nav{justify-content:center}.links{justify-content:center}.hero{padding:35px 18px}.panel{padding:22px}}
+</style>
+</head>
+<body>
+<header><nav>
+<a class="brand" href="/">{{ business_name }}</a>
+<div class="links">
+<a href="/">Home</a><a href="/about">About</a><a href="/pricing">Pricing</a>
+<a href="/contact">Contact</a><a href="/login">Login</a>
+</div>
+</nav></header>
+<main>
+{% if page == 'home' %}
+<section class="hero">
+<h1>Connect, chat and meet with Saathi Chat</h1>
+<p>A place to connect with people through chat and video calling.</p>
+<div class="actions"><a class="btn" href="/login">Get Started</a><a class="btn alt" href="/about">Learn More</a></div>
+</section>
+<section class="panel"><h2>Explore Saathi Chat</h2>
+<div class="grid">
+<div class="tile"><h3>Chat</h3><p>Connect and exchange messages with other members.</p></div>
+<div class="tile"><h3>Video Calls</h3><p>Use video calling when you want a more personal conversation.</p></div>
+<div class="tile"><h3>Wallet</h3><p>Manage tokens and view wallet activity after signing in.</p></div>
+</div></section>
+{% elif page == 'about' %}
+<section class="panel"><h1>About Us</h1><p>{{ business_name }} is an online platform designed to help adults connect through messaging and video communication.</p><p>Our goal is to provide a straightforward experience with account, wallet and support features.</p></section>
+{% elif page == 'pricing' %}
+<section class="panel"><h1>Pricing</h1><p>Wallet and call charges currently configured in the application:</p>
+<div class="grid">
+<div class="tile"><h3>Wallet recharge</h3><strong>₹50</strong><p>250 tokens are credited after successful payment confirmation.</p></div>
+<div class="tile"><h3>Video call</h3><strong>50 tokens</strong><p>One paid call interval is 300 seconds. The application includes its existing initial call period before payment is requested.</p></div>
+</div>
+<p class="notice">Prices and token rules are subject to change. The amount shown here reflects the current application configuration.</p>
+</section>
+{% elif page == 'contact' %}
+<section class="panel"><h1>Contact Us</h1>
+<p>For account, payment or technical support, contact us using the details below.</p>
+<p><strong>Email:</strong> {{ contact_email }}</p>{% if contact_phone %}<p><strong>Phone:</strong> {{ contact_phone }}</p>{% endif %}<p><strong>Business address:</strong> {{ business_address }}</p>
+<form method="post" action="/contact">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="cname">Name</label><input id="cname" name="name" maxlength="80" required>
+<label for="cemail">Email</label><input id="cemail" name="email" type="email" maxlength="254" required>
+<label for="cmessage">Message</label><textarea id="cmessage" name="message" maxlength="3000" required></textarea>
+<p><button class="btn" type="submit">Send message</button></p>
+</form>
+{% if sent %}<p><strong>Your message has been submitted.</strong></p>{% endif %}
+</section>
+{% elif page == 'privacy' %}
+<section class="panel"><h1>Privacy Policy</h1>
+<p>{{ business_name }} may process account details such as name, email, profile information, messages, reports, call activity and wallet/payment records to operate and secure the service.</p>
+<p>Payment credentials are processed by the payment provider; do not send card, UPI PIN or banking passwords to our support team. We use information for account operation, safety, fraud prevention, support and legal compliance.</p>
+<p>Information may be shared with service providers where necessary to operate the platform, process payments, deliver communications or comply with law. We apply reasonable safeguards, but no online service can guarantee absolute security.</p>
+<p>For privacy requests, contact {{ contact_email }}. Add your actual retention, deletion, grievance and data-protection practices before publishing this policy.</p>
+<p><strong>Business:</strong> {{ business_name }} — {{ business_address }}</p>
+</section>
+{% elif page == 'terms' %}
+<section class="panel"><h1>Terms &amp; Conditions</h1>
+<p>By using {{ business_name }}, you agree to use the service lawfully and respectfully. The service is intended for adults aged 18 or older.</p>
+<ul><li>Provide accurate account information and protect your login credentials.</li><li>Do not harass, threaten, impersonate, exploit or share unlawful content.</li><li>Do not misuse the platform, attempt unauthorized access or interfere with its operation.</li><li>Accounts may be restricted or suspended for safety, fraud, policy violations or legal reasons.</li><li>Wallet tokens are platform credits and are not cash or a bank balance. Their use is subject to the pricing and refund policy.</li><li>Third-party payment processing is subject to the payment provider's terms.</li></ul>
+<p>For support, contact {{ contact_email }}. Business address: {{ business_address }}.</p>
+<p>Publish the effective date and have these terms reviewed for your business and applicable law before launch.</p>
+</section>
+{% elif page == 'refund' %}
+<section class="panel"><h1>Refund &amp; Cancellation Policy</h1>
+<p>{{ refund_policy }}</p>
+<p>For a payment issue, contact {{ contact_email }} with the registered email, payment/order reference and a description of the issue. Do not share passwords, OTPs or UPI PINs.</p>
+<p><strong>Business:</strong> {{ business_name }} — {{ business_address }}</p>
+</section>
+{% endif %}
+</main>
+<footer>
+© {{ business_name }} · <a href="/about">About</a><a href="/contact">Contact</a>
+<a href="/pricing">Pricing</a><a href="/privacy-policy">Privacy</a>
+<a href="/terms">Terms</a><a href="/refund-policy">Refunds</a>
+</footer>
+</body></html>
+"""
+
+def public_page(page, page_title):
+    return render_template_string(
+        PUBLIC_PAGE,
+        page=page,
+        page_title=page_title,
+        business_name=PUBLIC_BUSINESS_NAME,
+        contact_email=PUBLIC_CONTACT_EMAIL,
+        contact_phone=PUBLIC_CONTACT_PHONE,
+        business_address=PUBLIC_BUSINESS_ADDRESS,
+        refund_policy=PUBLIC_REFUND_POLICY,
+        csrf=session.get("csrf", ""),
+        sent=False
+    )
+
+
+@app.get("/about")
+def public_about():
+    return public_page("about", "About Us")
+
+
+@app.get("/pricing")
+def public_pricing():
+    return public_page("pricing", "Pricing")
+
+
+@app.route("/contact", methods=["GET", "POST"])
+def public_contact():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        message = request.form.get("message", "").strip()
+        if not name or len(name) > 80 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 254 or not message or len(message) > 3000:
+            abort(400)
+        d = db()
+        d.execute("""
+            CREATE TABLE IF NOT EXISTS contact_messages(
+                id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        d.execute(
+            "INSERT INTO contact_messages(name,email,message) VALUES(%s,%s,%s)",
+            (name, email, message)
+        )
+        d.commit()
+        return render_template_string(
+            PUBLIC_PAGE, page="contact", page_title="Contact Us",
+            business_name=PUBLIC_BUSINESS_NAME, contact_email=PUBLIC_CONTACT_EMAIL,
+            contact_phone=PUBLIC_CONTACT_PHONE, business_address=PUBLIC_BUSINESS_ADDRESS,
+            refund_policy=PUBLIC_REFUND_POLICY, csrf=session.get("csrf", ""), sent=True
+        )
+    return public_page("contact", "Contact Us")
+
+
+@app.get("/privacy-policy")
+def public_privacy():
+    return public_page("privacy", "Privacy Policy")
+
+
+@app.get("/terms")
+def public_terms():
+    return public_page("terms", "Terms & Conditions")
+
+
+@app.get("/refund-policy")
+def public_refund():
+    return public_page("refund", "Refund Policy")
+
 
 
 if __name__ == "__main__":
