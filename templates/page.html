@@ -124,15 +124,9 @@ a{color:#e5b2ff;text-decoration:none}
 <!-- GIF BACKGROUND -->
 <img
   class="call-bg-gif"
-  src="YOUR_GIF_LINK"
+  src="{{ url_for('static', filename='saathi-night.gif') }}"
   alt="Night room video call background"
 >
-
-<!-- MP4 चाहिए तो ऊपर GIF की जगह यह इस्तेमाल करें:
-<video class="call-bg-video" autoplay muted loop playsinline>
-  <source src="YOUR_VIDEO_MP4_LINK" type="video/mp4">
-</video>
--->
 
 <div class="video-overlay"></div>
 {% endif %}
