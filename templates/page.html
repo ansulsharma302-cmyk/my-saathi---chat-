@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="hi">
 <head>
@@ -9,151 +8,154 @@
 
 <style>
 *{box-sizing:border-box}
-
 body{
-  margin:0;
-  font-family:Arial,sans-serif;
-  background:#160d20;
-  color:white;
-  min-height:100vh;
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#f5f0fa;
+ color:#292033;
+ min-height:100vh;
 }
-
 .call-bg-gif{
-  position:fixed;
-  inset:0;
-  width:100%;
-  height:100%;
-  object-fit:cover;
-  z-index:0;
+ position:fixed;
+ inset:0;
+ width:100%;
+ height:100%;
+ object-fit:cover;
+ z-index:-2;
+ opacity:.20;
 }
-
-.video-overlay{
-  position:fixed;
-  inset:0;
-  background:rgba(15,5,25,.65);
-  z-index:1;
+body:has(.auth-page){
+ background:#1b1025;
+ color:white;
 }
-
-.container{
-  position:relative;
-  z-index:2;
-  min-height:100vh;
-  display:flex;
-  justify-content:center;
-  align-items:center;
-  padding:20px;
+a{text-decoration:none;color:inherit}
+button,.btn{
+ border:0;
+ border-radius:12px;
+ padding:12px 19px;
+ background:#7935a5;
+ color:white;
+ font-size:15px;
+ font-weight:bold;
+ cursor:pointer;
+ display:inline-block;
 }
-
-.card{
-  width:100%;
-  max-width:420px;
-  padding:28px;
-  border-radius:22px;
-  background:rgba(25,15,38,.88);
-  border:1px solid rgba(255,255,255,.2);
-  box-shadow:0 15px 50px #0008;
-  backdrop-filter:blur(12px);
+button:hover,.btn:hover{background:#602580}
+input,textarea,select{
+ width:100%;
+ padding:13px;
+ border:1px solid #ddd;
+ border-radius:10px;
+ margin:8px 0 14px;
+ font-size:15px;
 }
-
-.logo{
-  text-align:center;
-  font-size:32px;
-  font-weight:bold;
-  color:#f3b5ff;
-  margin-bottom:8px;
+textarea{min-height:90px}
+.auth-page{
+ min-height:100vh;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ padding:20px;
 }
-
-.subtitle{
-  text-align:center;
-  color:#ddd;
-  margin-bottom:25px;
+.auth-box{
+ width:100%;
+ max-width:370px;
+ background:#fff;
+ color:#292033;
+ padding:25px;
+ border-radius:20px;
+ box-shadow:0 15px 50px #0005;
+ text-align:center;
 }
-
-h2{text-align:center;margin-top:5px}
-
-input,button{
-  width:100%;
-  padding:14px;
-  margin:9px 0;
-  border-radius:12px;
-  font-size:16px;
-}
-
-input{
-  border:1px solid #9c75ad;
-  background:#ffffff18;
-  color:white;
-  outline:none;
-}
-
-input::placeholder{color:#ddd}
-
-button{
-  border:0;
-  color:white;
-  background:linear-gradient(120deg,#a33bd0,#6932c5);
-  font-weight:bold;
-  cursor:pointer;
-}
-
-button:hover{opacity:.9}
-
-a{
-  color:#e5b2ff;
-  text-decoration:none;
-}
-
-.links{
-  display:flex;
-  justify-content:space-between;
-  gap:10px;
-  margin-top:15px;
-  font-size:14px;
-}
-
-.notice{
-  background:#ffffff18;
-  padding:12px;
-  border-radius:10px;
-  margin:10px 0;
-}
-
+.auth-box h1{color:#7935a5;margin-bottom:5px}
+.auth-box button{width:100%}
+.small-link{color:#7935a5;font-weight:bold}
 .topbar{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:10px;
-  flex-wrap:wrap;
+ background:#7935a5;
+ color:white;
+ padding:15px;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:10px;
 }
-
-.profile{
-  text-align:center;
-  padding:20px;
+.topbar strong{font-size:20px}
+.logout-btn{background:#fff;color:#7935a5;padding:9px 13px}
+.container{max-width:1050px;margin:auto;padding:18px}
+.welcome{
+ background:linear-gradient(135deg,#7935a5,#b45ac8);
+ color:white;
+ border-radius:20px;
+ padding:25px;
+ margin-bottom:22px;
 }
-
-.small-btn{
-  width:auto;
-  padding:10px 18px;
+.section-title{margin:25px 0 14px}
+.profile-slider{
+ display:flex;
+ overflow-x:auto;
+ gap:14px;
+ padding:5px 2px 16px;
+ scroll-snap-type:x mandatory;
 }
-
-.error{
-  background:#8b2525;
-  padding:12px;
-  border-radius:10px;
-  margin:10px 0;
+.profile-card{
+ flex:0 0 175px;
+ background:white;
+ border-radius:16px;
+ overflow:hidden;
+ box-shadow:0 3px 14px #0001;
+ scroll-snap-align:start;
 }
-
-.success{
-  background:#176b43;
-  padding:12px;
-  border-radius:10px;
-  margin:10px 0;
+.profile-card img{
+ width:100%;
+ height:165px;
+ object-fit:cover;
+ background:#e8dcef;
 }
-
-@media(max-width:480px){
-  .card{padding:22px 18px}
-  .logo{font-size:28px}
-  .links{font-size:13px}
+.profile-info{padding:12px}
+.profile-info h3{margin:0 0 8px}
+.profile-info .btn{width:100%;text-align:center;padding:9px}
+.online{font-size:12px;color:#23834d}
+.grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+ gap:14px;
+}
+.feature{
+ background:white;
+ padding:20px;
+ border-radius:16px;
+ box-shadow:0 3px 14px #0001;
+}
+.feature h3{margin-top:0}
+.panel{
+ background:white;
+ padding:20px;
+ border-radius:16px;
+ margin:15px 0;
+ box-shadow:0 3px 14px #0001;
+}
+.notice{
+ padding:12px;
+ border-radius:10px;
+ background:#fff1d8;
+ color:#805000;
+ margin:10px 0;
+}
+.success{background:#e2f8e9;color:#176b36}
+.chat-message{
+ background:white;
+ padding:12px;
+ border-radius:12px;
+ margin:8px 0;
+}
+.chat-form{display:flex;gap:8px}
+.chat-form input{margin:0}
+.chat-form button{white-space:nowrap}
+@media(max-width:500px){
+ .container{padding:12px}
+ .welcome{padding:20px}
+ .profile-card{flex-basis:155px}
+ .chat-form{flex-wrap:wrap}
 }
 </style>
 </head>
@@ -161,247 +163,295 @@ a{
 <body>
 
 {% if page == 'login' or page == 'home' %}
-
-<img
-  class="call-bg-gif"
-  src="{{ url_for('static', filename='saathi-night.gif') }}"
-  alt="Saathi Chat Background"
->
-
-<div class="video-overlay"></div>
-
+<img class="call-bg-gif"
+src="{{ url_for('static', filename='saathi-night.gif') }}"
+alt="Saathi Chat Background">
 {% endif %}
-
 
 {% if page == 'login' %}
 
-<div class="container">
-<div class="card">
+<div class="auth-page">
+<div class="auth-box">
+<h1>💜 Saathi Chat</h1>
+<p>आपका अपना दोस्त, आपकी अपनी दुनिया</p>
+<h2>Login करें</h2>
 
-  <div class="logo">💜 Saathi Chat</div>
-  <div class="subtitle">आपका अपना दोस्त, आपकी अपनी दुनिया</div>
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% for category,message in messages %}
+<div class="notice">{{ message }}</div>
+{% endfor %}
+{% endwith %}
 
-  <h2>Login करें</h2>
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
 
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, message in messages %}
-      <div class="notice">{{ message }}</div>
-    {% endfor %}
-  {% endwith %}
+<form method="POST" action="{{ url_for('login') }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="text" name="email" placeholder="Email डालें" required>
+<input type="password" name="password" placeholder="Password" required>
+<button type="submit">Login करें</button>
+</form>
 
-  {% if error %}
-    <div class="error">{{ error }}</div>
-  {% endif %}
-
-  <form method="POST">
-
-    <input type="hidden" name="csrf_token" value="{{ csrf|default('', true) }}">
-
-    <input
-      type="text"
-      name="email"
-      placeholder="Email या मोबाइल नंबर"
-      required
-    >
-
-    <input
-      type="password"
-      name="password"
-      placeholder="Password"
-      required
-    >
-
-    <button type="submit">Login करें</button>
-
-  </form>
-
-  <div class="links">
-    <a href="{{ url_for('register') }}">नया अकाउंट बनाएं</a>
-    <a href="{{ url_for('forgot_password') }}">Password भूल गए?</a>
-  </div>
-
+<p><a class="small-link" href="{{ url_for('login') }}?mode=register">नया अकाउंट बनाएं</a></p>
+<p><a class="small-link" href="{{ url_for('forgot_password') }}">Password भूल गए?</a></p>
 </div>
 </div>
-
 
 {% elif page == 'register' %}
 
-<div class="container">
-<div class="card">
+<div class="auth-page">
+<div class="auth-box">
+<h1>💜 Saathi Chat</h1>
+<h2>नया अकाउंट बनाएं</h2>
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
 
-  <div class="logo">💜 Saathi Chat</div>
-  <div class="subtitle">Saathi Chat से जुड़ें</div>
-
-  <h2>नया अकाउंट बनाएं</h2>
-
-  {% if error %}
-    <div class="error">{{ error }}</div>
-  {% endif %}
-
-  <form method="POST">
-
-    <input type="hidden" name="csrf_token" value="{{ csrf|default('', true) }}">
-
-    <input
-      type="text"
-      name="name"
-      placeholder="आपका नाम"
-      required
-    >
-
-    <input
-      type="email"
-      name="email"
-      placeholder="Email"
-      required
-    >
-
-    <input
-      type="password"
-      name="password"
-      placeholder="Password"
-      required
-    >
-
-    <button type="submit">Register करें</button>
-
-  </form>
-
-  <p style="text-align:center">
-    पहले से अकाउंट है?
-    <a href="{{ url_for('login') }}">Login करें</a>
-  </p>
-
+<form method="POST" action="{{ url_for('login') }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="mode" value="register">
+<input name="name" placeholder="आपका नाम" maxlength="60" required>
+<input type="email" name="email" placeholder="Email" required>
+<input type="password" name="password" placeholder="Password (कम से कम 8 अक्षर)" minlength="8" required>
+<select name="gender" required>
+<option value="">Gender चुनें</option>
+<option value="Male">पुरुष</option>
+<option value="Female">महिला</option>
+<option value="Other">अन्य</option>
+</select>
+<label style="display:block;text-align:left;font-size:13px">
+<input type="checkbox" name="adult" value="yes" required style="width:auto">
+मैं पुष्टि करता/करती हूँ कि मेरी उम्र 18 वर्ष या उससे अधिक है।
+</label>
+<button type="submit">Register करें</button>
+</form>
+<p><a class="small-link" href="{{ url_for('login') }}">पहले से अकाउंट है? Login करें</a></p>
 </div>
 </div>
-
 
 {% elif page == 'forgot' %}
 
-<div class="container">
-<div class="card">
+<div class="auth-page">
+<div class="auth-box">
+<h1>💜 Saathi Chat</h1>
+<h2>Password Reset</h2>
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+{% if notice %}<div class="notice success">{{ notice }}</div>{% endif %}
 
-  <div class="logo">💜 Saathi Chat</div>
-  <h2>Password Reset</h2>
+<form method="POST" action="{{ url_for('forgot_password') }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="email" name="email" placeholder="अपना Email डालें" required>
+<button type="submit">OTP भेजें</button>
+</form>
 
-  {% if error %}
-    <div class="error">{{ error }}</div>
-  {% endif %}
+{% if otp_sent %}
+<form method="POST" action="{{ url_for('reset_password') }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="otp" inputmode="numeric" maxlength="6" placeholder="6 Digit OTP" required>
+<input type="password" name="new_password" minlength="8" placeholder="नया Password" required>
+<input type="password" name="confirm_password" minlength="8" placeholder="Password दोबारा डालें" required>
+<button type="submit">Password बदलें</button>
+</form>
+{% endif %}
 
-  <form method="POST">
-
-    <input type="hidden" name="csrf_token" value="{{ csrf|default('', true) }}">
-
-    <input
-      type="email"
-      name="email"
-      placeholder="अपना Email डालें"
-      required
-    >
-
-    <button type="submit">Reset Link भेजें</button>
-
-  </form>
-
-  <p style="text-align:center">
-    <a href="{{ url_for('login') }}">Login पर वापस जाएं</a>
-  </p>
-
+<p><a class="small-link" href="{{ url_for('login') }}">Login पर वापस जाएं</a></p>
 </div>
 </div>
-
 
 {% elif page == 'home' %}
 
-<div class="container">
-<div class="card" style="max-width:700px">
+<header class="topbar">
+<strong>💜 Saathi Chat</strong>
+<form method="POST" action="{{ url_for('logout') }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<button class="logout-btn" type="submit">Logout</button>
+</form>
+</header>
 
-  <div class="topbar">
-    <div class="logo">💜 Saathi Chat</div>
+<main class="container">
 
-    <a href="{{ url_for('logout') }}">
-      <button class="small-btn" type="button">Logout</button>
-    </a>
-  </div>
+<section class="welcome">
+<h2>नमस्ते {{ user.name if user else 'दोस्त' }} 👋</h2>
+<p>Saathi Chat में आपका स्वागत है।</p>
+</section>
 
-  <div class="profile">
-    <h2>
-      नमस्ते {{ user.name if user else 'दोस्त' }} 👋
-    </h2>
-    <p>Saathi Chat में आपका स्वागत है।</p>
-  </div>
+{% if user and not user.verified %}
+<div class="panel">
+<h3>👤 अपनी प्रोफाइल पूरी करें</h3>
+<p>प्रोफाइल फोटो अपलोड करें और पहचान सत्यापन के लिए Selfie भेजें।</p>
 
-  <div class="notice">
-    <h3>💬 Chat</h3>
-    <p>अपने दोस्तों से बातचीत करें।</p>
-    <a href="{{ url_for('chat') }}">
-      <button type="button">Chat खोलें</button>
-    </a>
-  </div>
+<form method="POST" action="{{ url_for('profile_photo_upload') }}" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>अपनी प्रोफाइल फोटो चुनें</label>
+<input type="file" name="profile_photo" accept="image/*" required>
+<button type="submit">फोटो अपलोड करें</button>
+</form>
 
-  <div class="notice">
-    <h3>📹 Video Call</h3>
-    <p>अपने दोस्तों के साथ वीडियो कॉल करें।</p>
-    <a href="{{ url_for('video_call') }}">
-      <button type="button">Video Call शुरू करें</button>
-    </a>
-  </div>
+{% if profile_photo %}
+<hr>
+<form method="POST" action="{{ url_for('selfie_upload') }}" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Verification Selfie</label>
+<input type="file" name="selfie" accept="image/*" capture="user" required>
+<label><input type="checkbox" name="consent" value="yes" required style="width:auto"> मैं Selfie Verification की सहमति देता/देती हूँ।</label>
+<button type="submit">Selfie Verification भेजें</button>
+</form>
+{% endif %}
 
-  <div class="notice">
-    <h3>🪙 Token Wallet</h3>
-    <p>अपने टोकन और बैलेंस देखें।</p>
-    <a href="{{ url_for('wallet') }}">
-      <button type="button">Wallet खोलें</button>
-    </a>
-  </div>
+{% if selfie %}
+<div class="notice">Verification Status: {{ selfie.status }}</div>
+{% endif %}
+</div>
+{% endif %}
 
+{% if user and user.verified %}
+<h2 class="section-title">💜 आपके लिए प्रोफाइल</h2>
+
+{% if people %}
+<div class="profile-slider">
+{% for person in people %}
+<div class="profile-card">
+<img src="{{ url_for('view_profile_photo',uid=person.id) }}"
+alt="Profile Photo"
+onerror="this.style.display='none'">
+<div class="profile-info">
+<h3>{{ person.name }}</h3>
+<div class="online">● Verified Member</div>
+<br>
+<a class="btn" href="{{ url_for('chat',uid=person.id) }}">Chat करें</a>
+{% if user.adult_verified %}
+<form method="POST" action="{{ url_for('invite_call',uid=person.id) }}" style="margin-top:8px">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<button type="submit" style="width:100%;background:#23834d">📹 Video Call</button>
+</form>
+{% endif %}
+</div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<div class="panel">अभी कोई दूसरी Verified प्रोफाइल उपलब्ध नहीं है।</div>
+{% endif %}
+{% endif %}
+
+<div class="grid">
+<div class="feature">
+<h3>💬 Chat</h3>
+<p>अपने दोस्तों से बातचीत करें।</p>
+</div>
+<div class="feature">
+<h3>📹 Video Call</h3>
+<p>Verified और Adult Verified सदस्यों के साथ वीडियो कॉल।</p>
+</div>
+<div class="feature">
+<h3>🪙 Token Wallet</h3>
+<p>अपने टोकन और बैलेंस देखें।</p>
+<a class="btn" href="{{ url_for('wallet') }}">Wallet खोलें</a>
+</div>
+<div class="feature">
+<h3>🤖 AI Companions</h3>
+<p>AI द्वारा संचालित वीडियो companions से बात करें।</p>
+<a class="btn" href="{{ url_for('ai_girls') }}">AI Companions देखें</a>
+</div>
+<div class="feature">
+<h3>💰 Earnings</h3>
+<p>अपनी कमाई और Withdrawal देखें।</p>
+<a class="btn" href="{{ url_for('earning_page') }}">Earnings खोलें</a>
 </div>
 </div>
 
+{% if user and user.admin %}
+<div class="panel">
+<h3>⚙️ Admin Panel</h3>
+<a class="btn" href="{{ url_for('admin') }}">Admin खोलें</a>
+<a class="btn" href="{{ url_for('admin_withdrawals') }}">Withdrawals</a>
+</div>
+{% endif %}
+
+</main>
 
 {% elif page == 'chat' %}
 
-<div class="container">
-<div class="card">
+<header class="topbar">
+<strong>💬 Saathi Chat</strong>
+<a class="btn" href="{{ url_for('home') }}" style="background:white;color:#7935a5">Home</a>
+</header>
 
-  <div class="logo">💬 Saathi Chat</div>
-  <h2>Chat</h2>
+<main class="container">
+<div class="panel">
+<h2>{{ p.name }}</h2>
+{% if warning %}<div class="notice">{{ warning }}</div>{% endif %}
 
-  <p>अपने दोस्तों से बातचीत करें।</p>
-
-  <a href="{{ url_for('home') }}">
-    <button type="button">Home पर जाएं</button>
-  </a>
-
+<div style="min-height:250px">
+{% for msg in msgs %}
+<div class="chat-message">
+<strong>{{ 'आप' if msg.sender == user.id else p.name }}</strong>
+<p>{{ msg.body }}</p>
 </div>
+{% else %}
+<p>अभी बातचीत शुरू करें।</p>
+{% endfor %}
 </div>
 
+<form method="POST" class="chat-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="body" placeholder="अपना मैसेज लिखें..." maxlength="2000" required>
+<button type="submit">भेजें</button>
+</form>
+
+<hr>
+<form method="POST" action="{{ url_for('block',uid=p.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<button type="submit" style="background:#a83232">Block करें</button>
+</form>
+
+<form method="POST" action="{{ url_for('report',uid=p.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="reason" placeholder="Report का कारण" required>
+<button type="submit" style="background:#555">Report करें</button>
+</form>
+</div>
+</main>
+
+{% elif page == 'admin' %}
+
+<header class="topbar">
+<strong>Admin Panel</strong>
+<a href="{{ url_for('home') }}">Home</a>
+</header>
+<main class="container">
+<h2>Users Verification</h2>
+{% for person in users %}
+<div class="panel">
+<h3>{{ person.name }}</h3>
+<p>{{ person.email }}</p>
+<p>Verified: {{ person.verified }} | Selfie: {{ person.selfie_status }}</p>
+{% if person.profile_photo %}
+<img src="{{ url_for('admin_profile_photo',uid=person.id) }}" style="width:100px;border-radius:12px">
+{% endif %}
+{% if person.selfie_status == 'pending' %}
+<img src="{{ url_for('view_selfie',uid=person.id) }}" style="width:100px;border-radius:12px">
+{% endif %}
+{% for action in ['verify','reject','adult_verify','adult_revoke','ban','unverify'] %}
+<form method="POST" style="display:inline-block">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="uid" value="{{ person.id }}">
+<input type="hidden" name="action" value="{{ action }}">
+<button type="submit">{{ action }}</button>
+</form>
+{% endfor %}
+</div>
+{% endfor %}
+</main>
 
 {% else %}
 
-<div class="container">
-<div class="card">
-
-  <div class="logo">💜 Saathi Chat</div>
-  <h2>Welcome</h2>
-
-  <a href="{{ url_for('login') }}">
-    <button type="button">Login करें</button>
-  </a>
-
+<div class="auth-page">
+<div class="auth-box">
+<h1>💜 Saathi Chat</h1>
+<h2>Welcome</h2>
+<a class="btn" href="{{ url_for('login') }}">Login करें</a>
 </div>
 </div>
 
 {% endif %}
-
-
-<script>
-document.querySelectorAll('input[type="password"]').forEach(function(input){
-  input.addEventListener('dblclick',function(){
-    input.type = input.type === 'password' ? 'text' : 'password';
-  });
-});
-</script>
 
 </body>
 </html>
