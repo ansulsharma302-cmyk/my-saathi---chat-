@@ -18,8 +18,7 @@ body{
   min-height:100vh;
 }
 
-.call-bg-gif,
-.call-bg-video{
+.call-bg-gif{
   position:fixed;
   inset:0;
   width:100%;
@@ -31,7 +30,7 @@ body{
 .video-overlay{
   position:fixed;
   inset:0;
-  background:rgba(15,5,25,.62);
+  background:rgba(15,5,25,.65);
   z-index:1;
 }
 
@@ -50,7 +49,7 @@ body{
   max-width:420px;
   padding:28px;
   border-radius:22px;
-  background:rgba(25,15,38,.84);
+  background:rgba(25,15,38,.88);
   border:1px solid rgba(255,255,255,.2);
   box-shadow:0 15px 50px #0008;
   backdrop-filter:blur(12px);
@@ -137,6 +136,20 @@ a{
   padding:10px 18px;
 }
 
+.error{
+  background:#8b2525;
+  padding:12px;
+  border-radius:10px;
+  margin:10px 0;
+}
+
+.success{
+  background:#176b43;
+  padding:12px;
+  border-radius:10px;
+  margin:10px 0;
+}
+
 @media(max-width:480px){
   .card{padding:22px 18px}
   .logo{font-size:28px}
@@ -149,7 +162,6 @@ a{
 
 {% if page == 'login' or page == 'home' %}
 
-<!-- SAATHI CHAT GIF BACKGROUND -->
 <img
   class="call-bg-gif"
   src="{{ url_for('static', filename='saathi-night.gif') }}"
@@ -177,9 +189,13 @@ a{
     {% endfor %}
   {% endwith %}
 
+  {% if error %}
+    <div class="error">{{ error }}</div>
+  {% endif %}
+
   <form method="POST">
 
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf|default('', true) }}">
 
     <input
       type="text"
@@ -214,11 +230,17 @@ a{
 <div class="card">
 
   <div class="logo">💜 Saathi Chat</div>
+  <div class="subtitle">Saathi Chat से जुड़ें</div>
+
   <h2>नया अकाउंट बनाएं</h2>
+
+  {% if error %}
+    <div class="error">{{ error }}</div>
+  {% endif %}
 
   <form method="POST">
 
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf|default('', true) }}">
 
     <input
       type="text"
@@ -262,9 +284,13 @@ a{
   <div class="logo">💜 Saathi Chat</div>
   <h2>Password Reset</h2>
 
+  {% if error %}
+    <div class="error">{{ error }}</div>
+  {% endif %}
+
   <form method="POST">
 
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf|default('', true) }}">
 
     <input
       type="email"
@@ -291,56 +317,42 @@ a{
 <div class="card" style="max-width:700px">
 
   <div class="topbar">
-
     <div class="logo">💜 Saathi Chat</div>
 
     <a href="{{ url_for('logout') }}">
       <button class="small-btn" type="button">Logout</button>
     </a>
-
   </div>
 
   <div class="profile">
-
     <h2>
       नमस्ते {{ user.name if user else 'दोस्त' }} 👋
     </h2>
-
     <p>Saathi Chat में आपका स्वागत है।</p>
-
   </div>
 
   <div class="notice">
-
     <h3>💬 Chat</h3>
     <p>अपने दोस्तों से बातचीत करें।</p>
-
     <a href="{{ url_for('chat') }}">
       <button type="button">Chat खोलें</button>
     </a>
-
   </div>
 
   <div class="notice">
-
     <h3>📹 Video Call</h3>
     <p>अपने दोस्तों के साथ वीडियो कॉल करें।</p>
-
     <a href="{{ url_for('video_call') }}">
       <button type="button">Video Call शुरू करें</button>
     </a>
-
   </div>
 
   <div class="notice">
-
     <h3>🪙 Token Wallet</h3>
     <p>अपने टोकन और बैलेंस देखें।</p>
-
     <a href="{{ url_for('wallet') }}">
       <button type="button">Wallet खोलें</button>
     </a>
-
   </div>
 
 </div>
@@ -355,7 +367,7 @@ a{
   <div class="logo">💬 Saathi Chat</div>
   <h2>Chat</h2>
 
-  <p>Chat सुविधा के लिए अपने पुराने Flask chat template को यहाँ जोड़ें।</p>
+  <p>अपने दोस्तों से बातचीत करें।</p>
 
   <a href="{{ url_for('home') }}">
     <button type="button">Home पर जाएं</button>
@@ -385,11 +397,9 @@ a{
 
 <script>
 document.querySelectorAll('input[type="password"]').forEach(function(input){
-
   input.addEventListener('dblclick',function(){
     input.type = input.type === 'password' ? 'text' : 'password';
   });
-
 });
 </script>
 
