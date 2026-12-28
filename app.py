@@ -205,6 +205,26 @@ with app.app_context():
         """)
 
         cur.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS age INTEGER
+        """)
+
+        cur.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS likes(
+                uid BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                liked_uid BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY(uid, liked_uid),
+                CHECK(uid <> liked_uid)
+            )
+        """)
+
+        cur.execute("""
             ALTER TABLE reports
             ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending'
         """)
@@ -266,7 +286,7 @@ def csrf_protection():
         session["csrf"] = secrets.token_urlsafe(32)
 
     if request.method == "POST":
-        supplied = request.form.get("csrf", "")
+        supplied = request.form.get("csrf", "") or request.form.get("csrf_token", "")
         if not secrets.compare_digest(supplied, session["csrf"]):
             abort(403)
 
@@ -286,7 +306,11 @@ def inject_template_context():
     else:
         user = None
 
-    return {"csrf": session.get("csrf"), "user": user}
+    return {
+        "csrf": session.get("csrf"),
+        "csrf_token": session.get("csrf"),
+        "user": user
+    }
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -300,12 +324,15 @@ def home():
 
     if u["verified"]:
         people = db().execute("""
-            SELECT users.id, users.name, users.gender,
+            SELECT users.id, users.name, users.gender, users.age, users.bio,
                    CASE WHEN profile_photos.uid IS NULL
-                        THEN 0 ELSE 1 END AS profile_photo
+                        THEN 0 ELSE 1 END AS profile_photo,
+                   CASE WHEN likes.uid IS NULL THEN 0 ELSE 1 END AS liked_by_me
             FROM users
             LEFT JOIN profile_photos
                 ON profile_photos.uid=users.id
+            LEFT JOIN likes
+                ON likes.liked_uid=users.id AND likes.uid=%s
             WHERE users.verified=1
               AND users.banned=0
               AND users.admin=0
@@ -316,7 +343,7 @@ def home():
               AND users.id NOT IN (
                   SELECT uid FROM blocks WHERE other=%s
               )
-        """, (u["id"], u["id"], u["id"])).fetchall()
+        """, (u["id"], u["id"], u["id"], u["id"])).fetchall()
 
     selfie = db().execute(
         "SELECT status FROM selfies WHERE uid=%s",
@@ -371,12 +398,14 @@ def login():
         if mode == "register":
             name = request.form.get("name", "").strip()
             gender = request.form.get("gender", "")
+            age = request.form.get("age", type=int)
 
             if (not name or len(name) > 60 or "@" not in email
                     or len(email) > 254
                     or len(password) < 8
                     or gender not in ("Male", "Female", "Other")
-                    or not request.form.get("adult")):
+                    or not request.form.get("adult")
+                    or (age is not None and not 18 <= age <= 120)):
                 error = (
                     "सभी जानकारी सही भरें, पासवर्ड कम से कम "
                     "8 अक्षर का हो और उम्र 18+ हो।"
@@ -384,14 +413,15 @@ def login():
             else:
                 try:
                     cur = db().execute(
-                        """INSERT INTO users(name,email,pw,gender)
-                           VALUES(%s,%s,%s,%s)
+                        """INSERT INTO users(name,email,pw,gender,age)
+                           VALUES(%s,%s,%s,%s,%s)
                            RETURNING id""",
                         (
                             name,
                             email,
                             generate_password_hash(password),
-                            gender
+                            gender,
+                            age
                         )
                     )
                     new_user = cur.fetchone()
@@ -667,6 +697,161 @@ def contact_sharing(message):
     return False
 
 
+
+@app.route("/profile", methods=["GET", "POST"])
+def profile():
+    """View and edit the signed-in user's basic profile."""
+    u = me()
+    if not u:
+        return redirect("/login")
+
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        age = request.form.get("age", type=int)
+        bio = request.form.get("bio", "").strip()
+
+        if not name or len(name) > 60:
+            abort(400, description="नाम 1 से 60 अक्षरों के बीच होना चाहिए।")
+        if age is None or not 18 <= age <= 120:
+            abort(400, description="उम्र 18 से 120 के बीच होनी चाहिए।")
+        if len(bio) > 500:
+            abort(400, description="Bio अधिकतम 500 अक्षरों का हो सकता है।")
+
+        db().execute(
+            "UPDATE users SET name=%s,age=%s,bio=%s WHERE id=%s",
+            (name, age, bio, u["id"])
+        )
+        db().commit()
+        return redirect("/profile")
+
+    current = db().execute(
+        "SELECT id,name,email,gender,age,bio,verified,adult_verified "
+        "FROM users WHERE id=%s",
+        (u["id"],)
+    ).fetchone()
+    photo = bool(db().execute(
+        "SELECT 1 FROM profile_photos WHERE uid=%s", (u["id"],)
+    ).fetchone())
+
+    return render_template_string("""
+    <!doctype html><html lang="hi"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>मेरा Profile - Saathi Chat</title>
+    <style>
+    body{font:16px system-ui;background:#f5f1fa;color:#241c32;max-width:620px;margin:auto;padding:18px}
+    main{background:white;padding:22px;border-radius:18px;box-shadow:0 4px 20px #241c3212}
+    input,textarea{box-sizing:border-box;width:100%;padding:12px;margin:7px 0 16px;border:1px solid #d8d1e2;border-radius:10px;font:inherit}
+    button,a{display:inline-block;padding:12px 17px;border:0;border-radius:10px;background:#7935a5;color:white;text-decoration:none;font:inherit}
+    .muted{color:#625b6b}
+    </style></head><body><main>
+    <h1>मेरा Profile</h1>
+    {% if photo %}<img src="/profile-photo/{{ current.id }}" alt="Profile photo"
+      style="width:112px;height:112px;object-fit:cover;border-radius:50%">{% endif %}
+    <p class="muted">Verification: {{ "Verified" if current.verified else "Pending / Not verified" }}</p>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>नाम</label><input name="name" maxlength="60" required value="{{ current.name }}">
+      <label>उम्र (18+)</label><input name="age" type="number" min="18" max="120" required value="{{ current.age or '' }}">
+      <label>Bio</label><textarea name="bio" maxlength="500" rows="4">{{ current.bio or '' }}</textarea>
+      <button type="submit">Profile Save करें</button>
+    </form>
+    <h2>Profile Photo</h2>
+    <form method="post" action="/profile-photo" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="file" name="profile_photo" accept="image/jpeg,image/png,image/webp" required>
+      <button type="submit">Photo Update करें</button>
+    </form>
+    <p><a href="/">Home</a></p></main></body></html>
+    """, current=current, photo=photo)
+
+
+@app.post("/like/<int:uid>")
+def toggle_like(uid):
+    """Toggle a like; posting again removes the existing like (unlike)."""
+    u = me()
+    if not u or not u["verified"] or u["admin"]:
+        abort(403)
+    if uid == u["id"]:
+        abort(400)
+
+    target = db().execute(
+        "SELECT id FROM users WHERE id=%s AND verified=1 AND banned=0 AND admin=0",
+        (uid,)
+    ).fetchone()
+    if not target:
+        abort(404)
+
+    blocked = db().execute(
+        """SELECT 1 FROM blocks
+           WHERE (uid=%s AND other=%s) OR (uid=%s AND other=%s)""",
+        (u["id"], uid, uid, u["id"])
+    ).fetchone()
+    if blocked:
+        abort(403)
+
+    d = db()
+    existing = d.execute(
+        "SELECT 1 FROM likes WHERE uid=%s AND liked_uid=%s",
+        (u["id"], uid)
+    ).fetchone()
+    if existing:
+        d.execute("DELETE FROM likes WHERE uid=%s AND liked_uid=%s", (u["id"], uid))
+        liked = False
+    else:
+        d.execute(
+            "INSERT INTO likes(uid,liked_uid) VALUES(%s,%s) ON CONFLICT DO NOTHING",
+            (u["id"], uid)
+        )
+        liked = True
+    d.commit()
+
+    if request.accept_mimetypes.best == "application/json":
+        return {"ok": True, "liked": liked}
+    return redirect(request.referrer if request.referrer and request.referrer.startswith("/") else "/")
+
+
+@app.get("/profile/<int:uid>")
+def public_profile(uid):
+    """Show another verified member's public profile."""
+    viewer = me()
+    if not viewer or not viewer["verified"] or viewer["admin"]:
+        abort(403)
+    person = db().execute(
+        """SELECT id,name,gender,age,bio FROM users
+           WHERE id=%s AND verified=1 AND banned=0 AND admin=0""",
+        (uid,)
+    ).fetchone()
+    if not person or uid == viewer["id"]:
+        abort(404)
+    if db().execute(
+        """SELECT 1 FROM blocks
+           WHERE (uid=%s AND other=%s) OR (uid=%s AND other=%s)""",
+        (viewer["id"], uid, uid, viewer["id"])
+    ).fetchone():
+        abort(404)
+    liked = bool(db().execute(
+        "SELECT 1 FROM likes WHERE uid=%s AND liked_uid=%s",
+        (viewer["id"], uid)
+    ).fetchone())
+    return render_template_string("""
+    <!doctype html><html lang="hi"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{{ person.name }} - Saathi Chat</title>
+    <body style="font:16px system-ui;max-width:600px;margin:30px auto;padding:16px;background:#f5f1fa;color:#241c32">
+    <section style="background:white;padding:22px;border-radius:18px">
+    <img src="/profile-photo/{{ person.id }}" alt="Profile photo"
+      style="width:140px;height:140px;object-fit:cover;border-radius:50%">
+    <h1>{{ person.name }}</h1><p>{{ person.age or "उम्र नहीं दी" }} · {{ person.gender }}</p>
+    <p>{{ person.bio or "अभी Bio नहीं जोड़ा गया।" }}</p>
+    <form method="post" action="/like/{{ person.id }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button>{{ "Unlike" if liked else "Like" }}</button>
+    </form>
+    <p><a href="/chat/{{ person.id }}">Chat करें</a> · <a href="/">Home</a></p>
+    </section></body></html>
+    """, person=person, liked=liked)
+
+
 @app.route("/chat/<int:uid>", methods=["GET", "POST"])
 def chat(uid):
     u, p = partner(uid)
@@ -913,7 +1098,7 @@ def read_image_upload(file_storage):
 def profile_photo_upload():
     u = me()
 
-    if not u or u["admin"] or u["verified"]:
+    if not u or u["admin"]:
         abort(403)
 
     photo = request.files.get("profile_photo")
@@ -1265,32 +1450,6 @@ def signal(call_id):
     return {"ok": True}
 
 
-@app.post("/ai-call/test-tokens")
-def ai_test_tokens():
-    u = me()
-
-    if (not u or u["admin"] or not u["verified"]
-            or not u["adult_verified"]):
-        abort(403)
-
-    if os.environ.get("ENABLE_TEST_TOKENS") != "1":
-        abort(404)
-
-    d = db()
-    d.execute(
-        "SELECT id FROM users WHERE id=%s FOR UPDATE",
-        (u["id"],)
-    )
-
-    d.execute("""
-        INSERT INTO token_ledger(uid,delta,reference)
-        VALUES(%s,50,%s)
-        ON CONFLICT(reference) DO NOTHING
-    """, (u["id"], "test-grant:" + str(u["id"])))
-
-    d.commit()
-    return redirect("/ai-girls")
-
 # AI video calls (Tavus)
 # Configure AI_GIRLS_JSON as a JSON array in Render environment variables.
 # Example: [{"id":"maya","name":"Maya","description":"Friendly Hindi companion","pal_id":"TAVUS_PAL_ID_VALUE"}]
@@ -1366,10 +1525,6 @@ def ai_girls():
       <section><h2>अभी AI companion उपलब्ध नहीं है</h2>
       <p>Admin को Render में AI_GIRLS_JSON या TAVUS_PAL_ID सेट करना होगा।</p></section>
     {% endfor %}
-    <form method="post" action="/ai-call/test-tokens">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button type="submit">50 Test Tokens लें</button>
-</form>
     <p><a href="/">Home</a> <a href="/wallet">Token Wallet</a></p>
     </body></html>
     """, girls=[{"id": g["id"], "name": g["name"], "description": g["description"]} for g in girls], csrf=session.get("csrf", ""))
