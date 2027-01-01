@@ -494,7 +494,7 @@
       </header>
 
       <nav class="discover-tabs" aria-label="Profile discovery">
-        <a class="discover-tab" href="#verifiedProfiles">Nearby</a>
+        <a class="discover-tab" href="/nearby">Nearby</a>
         <a class="discover-tab active" href="#verifiedProfiles">Discover</a>
         <span class="discover-tab disabled" aria-disabled="true" title="Friends फीचर अभी उपलब्ध नहीं है">Friends <small>जल्द</small></span>
         <a class="discover-trophy" href="/earnings" aria-label="Earnings and rewards">🏆</a>
@@ -619,7 +619,7 @@
         <a class="current" href="#verifiedProfiles"><span>⌕</span>Discover</a>
         <a href="/wallet"><span>💎</span>Wallet</a>
         <a href="/earnings"><span>🎁</span>Earnings</a>
-        <a href="#pageTop"><span>👤</span>Me</a>
+        <a href="/me"><span>👤</span>Me</a>
       </nav>
       <script>
         (function(){
@@ -664,6 +664,60 @@
       </script>
     {% endif %}
 
+  {% elif page == 'me' %}
+    <style>
+      .mine-hero{margin:-14px -14px 16px;padding:26px 20px 24px;background:radial-gradient(circle at 12% 0%,#9ca7ff 0,transparent 36%),radial-gradient(circle at 78% 0%,#d66af1 0,transparent 42%),linear-gradient(145deg,#8778f7,#d9b9f8 62%,#f5efff);color:#241c32;border-radius:0 0 22px 22px}
+      .mine-title{font-size:2.5rem;color:#fff;margin:0 0 24px;text-shadow:0 2px 8px #6d55a655}
+      .mine-user{display:flex;align-items:center;gap:14px}
+      .mine-avatar{width:78px;height:78px;border-radius:50%;object-fit:cover;background:#fff;border:3px solid #fff}
+      .mine-name{font-size:1.65rem;font-weight:800;color:#30283b;margin:0}
+      .mine-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:5px;color:#5f536d}
+      .mine-pill{background:#fff;border:1px solid #ddd3ec;border-radius:20px;padding:3px 9px;font-size:.88rem}
+      .mine-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;margin:18px 0}
+      .mine-stat b{display:block;font-size:1.35rem;color:#332c39}.mine-stat span{color:#888;font-weight:650}
+      .mine-wallets{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+      .mine-wallet{display:block;text-decoration:none;border-radius:18px;padding:15px;background:#f2e8ff;color:#8a3be0;font-weight:800;font-size:1.1rem}
+      .mine-wallet.gold{background:#fff1df;color:#f39a2e}.mine-wallet strong{display:block;font-size:1.55rem;margin-top:4px}
+      .mine-menu{background:#fff;border-radius:18px;padding:4px 16px;box-shadow:0 4px 18px #27163b0b}
+      .mine-menu a,.mine-menu .mine-disabled{display:flex;align-items:center;gap:14px;padding:17px 4px;border-bottom:1px solid #eeeaf4;text-decoration:none;color:#393243;font-weight:750}
+      .mine-menu a:last-child,.mine-menu .mine-disabled:last-child{border-bottom:0}
+      .mine-icon{width:28px;text-align:center;font-size:1.2rem}.mine-arrow{margin-left:auto;color:#aaa}.mine-disabled{opacity:.65}
+      .mine-bottom{display:flex;justify-content:space-around;gap:6px;background:#fff;border-radius:40px;padding:13px 8px;margin:20px -4px 0;box-shadow:0 8px 22px #37234a22}
+      .mine-bottom a{flex:1;text-align:center;text-decoration:none;color:#8a8490;font-weight:700;font-size:.82rem}.mine-bottom span{display:block;font-size:1.35rem;margin-bottom:2px}
+      .mine-bottom .current{color:#853be0}
+    </style>
+    <section class="mine-hero">
+      <h1 class="mine-title">Mine</h1>
+      <div class="mine-user">
+        {% if user.profile_photo %}<img class="mine-avatar" src="/profile-photo/{{ user.id }}" alt="Profile photo">{% else %}<div class="mine-avatar" style="display:grid;place-items:center;font-size:2rem">👤</div>{% endif %}
+        <div><h2 class="mine-name">{{ user.name }}</h2><div class="mine-meta"><span class="mine-pill">🇮🇳 India</span><span class="mine-pill">💬 {{ user.gender }}</span>{% if user.verified %}<span class="mine-pill">🔵 Verified</span>{% else %}<span class="mine-pill">Verification pending</span>{% endif %}</div></div>
+      </div>
+    </section>
+    <div class="mine-stats"><div class="mine-stat"><b>—</b><span>Friends</span></div><div class="mine-stat"><b>—</b><span>Following</span></div><div class="mine-stat"><b>—</b><span>Followers</span></div></div>
+    <div class="mine-wallets"><a class="mine-wallet" href="/wallet">💎 Token Wallet<strong>{{ token_balance }} Tokens</strong></a><a class="mine-wallet gold" href="/earnings">💰 Earning Wallet<strong>₹{{ earning_balance }}</strong></a></div>
+    <div class="mine-menu">
+      <a href="/blocked"><span class="mine-icon">🚫</span>Blocklist<span class="mine-arrow">›</span></a>
+      <div class="mine-disabled"><span class="mine-icon">🏅</span>My Level <span class="mine-arrow">जल्द</span></div>
+      <div class="mine-disabled"><span class="mine-icon">💌</span>My Invitation <span class="mine-arrow">जल्द</span></div>
+      <div class="mine-disabled"><span class="mine-icon">💬</span>My Greeting Words <span class="mine-arrow">जल्द</span></div>
+      <div class="mine-disabled"><span class="mine-icon">🎁</span>My Tasks <span class="mine-arrow">जल्द</span></div>
+      <a href="/settings"><span class="mine-icon">⚙️</span>Settings<span class="mine-arrow">›</span></a>
+    </div>
+    <nav class="mine-bottom" aria-label="Main navigation"><a href="/live"><span>📹</span>Live</a><a href="/#verifiedProfiles"><span>⌕</span>Discover</a><a href="/wallet"><span>💎</span>Wallet</a><a href="/earnings"><span>🎁</span>Earnings</a><a class="current" href="/me"><span>👤</span>Me</a></nav>
+
+  {% elif page == 'settings' %}
+    <header style="display:flex;align-items:center;gap:16px;margin:8px 0 20px"><a href="/me" style="font-size:1.5rem;text-decoration:none">←</a><h1 style="margin:0;color:#211b29">Settings</h1></header>
+    <section class="mine-menu">
+      <div class="mine-disabled">App Language <span class="mine-arrow">Automatic</span></div>
+      <div class="mine-disabled">Message Settings <span class="mine-arrow">जल्द</span></div>
+      <a href="/blocked">Blocklist <span class="mine-arrow">›</span></a>
+      <div class="mine-disabled">Privacy Policy <span class="mine-arrow">जल्द</span></div>
+      <div class="mine-disabled">User Agreement <span class="mine-arrow">जल्द</span></div>
+      <div class="mine-disabled">About Us <span class="mine-arrow">जल्द</span></div>
+      <div class="mine-disabled">Version <span class="mine-arrow">Saathi Chat</span></div>
+      <div class="mine-disabled">Customer Service <span class="mine-arrow">जल्द</span></div>
+    </section>
+    <section><form action="/logout" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="secondary">Log Out</button></form></section>
   {% elif page == 'blocked' %}
     <p><a href="/">← Home पर वापस</a></p>
     <section>
