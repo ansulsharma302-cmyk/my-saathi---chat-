@@ -320,18 +320,16 @@
       <small>18+ • Free chat • Selfie review</small>
     </header>
   {% else %}
-    {% if page != 'home' %}
-    <div class="topline">
-      <h1>💜 Saathi Chat</h1>
-      {% if user %}
-      <form action="/logout" method="post">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="secondary" type="submit">Logout</button>
-      </form>
-      {% endif %}
-    </div>
-    <small>18+ • Free chat • Selfie review</small>
+  <div class="topline">
+    <h1>💜 Saathi Chat</h1>
+    {% if user %}
+    <form action="/logout" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="secondary" type="submit">Logout</button>
+    </form>
     {% endif %}
+  </div>
+  <small>18+ • Free chat • Selfie review</small>
   {% endif %}
 
   {% if page == 'login' %}
@@ -452,30 +450,40 @@
           {% if selfie and selfie.status == 'rejected' %}
             <p class="error">आपकी पिछली Selfie Reject हुई है। कृपया नई Selfie भेजें।</p>
           {% endif %}
-          <p>Gallery से Selfie चुनें या Camera से नई Selfie लें।</p>
-          <div class="actions">
-            <form action="/selfie" method="post" enctype="multipart/form-data">
-              <input type="hidden" name="csrf" value="{{ csrf }}">
-              <label><input type="checkbox" name="consent" value="yes" required> मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।</label>
-              <input type="file" name="selfie" accept="image/jpeg,image/png,image/webp" required>
-              <small class="file-help">Gallery से Selfie</small>
-              <button type="submit">🖼️ Gallery से भेजें</button>
-            </form>
-            <form action="/selfie" method="post" enctype="multipart/form-data">
-              <input type="hidden" name="csrf" value="{{ csrf }}">
-              <label><input type="checkbox" name="consent" value="yes" required> मैं अपनी Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।</label>
-              <input type="file" name="selfie" accept="image/jpeg,image/png,image/webp" capture="user" required>
-              <small class="file-help">Camera से Selfie</small>
-              <button type="submit">📷 Camera से भेजें</button>
-            </form>
-          </div>
+          <p>Verification के लिए मोबाइल Camera से अभी Live Selfie लें। Gallery Upload उपलब्ध नहीं है।</p>
+          <form action="/selfie" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <label><input type="checkbox" name="consent" value="yes" required> मैं अपनी Live Selfie केवल Admin Review के लिए भेजने की सहमति देता/देती हूँ।</label>
+            <input type="file" name="selfie" accept="image/*" capture="user" required>
+            <small class="file-help">📷 Front Camera से Live Selfie</small>
+            <button type="submit">📷 Live Selfie लेकर Submit करें</button>
+          </form>
           <small class="file-help">JPG/PNG/WEBP, अधिकतम 10 MB। आपकी Selfie Admin की जाँच के लिए जाएगी।</small>
         {% endif %}
       </section>
       {% endif %}
     {% else %}
       <div id="pageTop"></div>
-      <!-- Compact discovery header: top cover removed; navigation and feature links remain below/in Me. -->
+      <header class="app-top">
+        <div class="app-brand">
+          {% if profile_photo %}
+            <img class="app-avatar" src="/profile-photo/{{ user.id }}" alt="आपकी प्रोफाइल">
+          {% else %}
+            <div class="app-avatar" style="display:grid;place-items:center;font-size:1.2rem">💜</div>
+          {% endif %}
+          <div><h1>Saathi Chat</h1><small>नमस्ते, {{ user.name }}</small></div>
+        </div>
+        <div class="top-tools">
+          <a class="tool-link" href="/wallet">💎 Market</a>
+          <a class="tool-link" href="/blocked">🚫 Blocked Users</a>
+          <a class="tool-link" href="/live">🔴 Live</a>
+          <form action="/logout" method="post" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="secondary" type="submit" style="width:auto;margin:0;padding:10px 12px">Logout</button>
+          </form>
+        </div>
+      </header>
+
       <nav class="discover-tabs" aria-label="Profile discovery">
         <a class="discover-tab" href="/nearby">Nearby</a>
         <a class="discover-tab active" href="#verifiedProfiles">Discover</a>
@@ -771,6 +779,19 @@
       <article>
         <b>{{ p.name }}</b> · {{ p.gender }}
         <p>{{ p.email }}</p>
+        <p>Gender Lock: {% if p.gender_locked %}Locked{% else %}Pending Admin Decision{% endif %}</p>
+        <form method="post" action="/admin">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="uid" value="{{ p.id }}">
+          <label>Admin Gender Decision
+            <select name="gender" required {% if p.gender_locked %}disabled{% endif %}>
+              <option value="">Male / Female चुनें</option>
+              <option value="Male" {% if p.gender == 'Male' %}selected{% endif %}>Male</option>
+              <option value="Female" {% if p.gender == 'Female' %}selected{% endif %}>Female</option>
+            </select>
+          </label>
+          {% if not p.gender_locked %}<button type="submit" name="action" value="set_gender">Gender Lock करें</button>{% else %}<small>Admin ने Gender Lock कर दिया है।</small>{% endif %}
+        </form>
         {% if p.profile_photo %}
           <img class="profile-photo" src="/admin/profile-photo/{{ p.id }}" alt="Profile Photo">
         {% else %}
