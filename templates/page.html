@@ -260,7 +260,7 @@
     /* Saathi Chat: refreshed social-discovery home, additive visual layer */
     body:not(.login-body){
       max-width:760px!important; padding:0 0 104px!important; margin:0 auto!important;
-      background:linear-gradient(145deg,#a9a9ff 0%,#d9b7ff 190px,#f8f7fb 390px,#f8f7fb 100%)!important;
+      background:#f8f7fb!important;
       color:#282039;
     }
     body:not(.login-body) .app-top{padding:18px 18px 12px;align-items:center}
@@ -320,16 +320,18 @@
       <small>18+ • Free chat • Selfie review</small>
     </header>
   {% else %}
-  <div class="topline">
-    <h1>💜 Saathi Chat</h1>
-    {% if user %}
-    <form action="/logout" method="post">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="secondary" type="submit">Logout</button>
-    </form>
+    {% if page != 'home' %}
+    <div class="topline">
+      <h1>💜 Saathi Chat</h1>
+      {% if user %}
+      <form action="/logout" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="secondary" type="submit">Logout</button>
+      </form>
+      {% endif %}
+    </div>
+    <small>18+ • Free chat • Selfie review</small>
     {% endif %}
-  </div>
-  <small>18+ • Free chat • Selfie review</small>
   {% endif %}
 
   {% if page == 'login' %}
@@ -464,26 +466,7 @@
       {% endif %}
     {% else %}
       <div id="pageTop"></div>
-      <header class="app-top">
-        <div class="app-brand">
-          {% if profile_photo %}
-            <img class="app-avatar" src="/profile-photo/{{ user.id }}" alt="आपकी प्रोफाइल">
-          {% else %}
-            <div class="app-avatar" style="display:grid;place-items:center;font-size:1.2rem">💜</div>
-          {% endif %}
-          <div><h1>Saathi Chat</h1><small>नमस्ते, {{ user.name }}</small></div>
-        </div>
-        <div class="top-tools">
-          <a class="tool-link" href="/wallet">💎 Market</a>
-          <a class="tool-link" href="/blocked">🚫 Blocked Users</a>
-          <a class="tool-link" href="/live">🔴 Live</a>
-          <form action="/logout" method="post" style="margin:0">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <button class="secondary" type="submit" style="width:auto;margin:0;padding:10px 12px">Logout</button>
-          </form>
-        </div>
-      </header>
-
+      <!-- Compact discovery header: top cover removed; navigation and feature links remain below/in Me. -->
       <nav class="discover-tabs" aria-label="Profile discovery">
         <a class="discover-tab" href="/nearby">Nearby</a>
         <a class="discover-tab active" href="#verifiedProfiles">Discover</a>
@@ -731,10 +714,44 @@
     </section>
 
   {% elif page == 'chat' %}
-    <p><a href="/">← वापस</a></p>
+    <style>
+      .chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+      .chat-head h2{margin:0;min-width:0;overflow-wrap:anywhere}
+      .chat-menu{position:relative;flex:0 0 auto}
+      .chat-menu summary{list-style:none;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#eee5f5;color:#542276;font-size:1.65rem;font-weight:900}
+      .chat-menu summary::-webkit-details-marker{display:none}
+      .chat-menu[open] summary{background:#e4d2f0}
+      .chat-menu-panel{position:absolute;right:0;top:49px;z-index:20;width:min(260px,75vw);padding:12px;background:#fff;border:1px solid #e7dced;border-radius:15px;box-shadow:0 12px 30px #21102d30}
+      .chat-menu-panel form{margin:0 0 8px}
+      .chat-menu-panel button{margin:0;min-height:44px}
+      .chat-menu-panel .cancel-menu{background:#eee5f5;color:#542276}
+      .chat-alert{display:none;padding:12px 14px;margin:10px 0;border-radius:13px;background:#fff1c9;color:#503600;border:1px solid #eac76b;font-weight:700}
+      .chat-alert.show{display:block}
+      .chat-alert a{display:inline-block;margin-left:8px;font-weight:800}
+      .chat-live-messages{min-height:8px}
+    </style>
+    <div class="chat-head">
+      <p style="margin:0"><a href="/">← वापस</a></p>
+      <details class="chat-menu">
+        <summary aria-label="Chat options">⋮</summary>
+        <div class="chat-menu-panel">
+          <form action="/block/{{ p.id }}" method="post" onsubmit="return confirm('क्या आप {{ p.name|e }} को Block करना चाहते हैं?')">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="secondary" type="submit">Block</button>
+          </form>
+          <form action="/report/{{ p.id }}" method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input name="reason" placeholder="Report करने का कारण" maxlength="500" required>
+            <button type="submit">Report</button>
+          </form>
+          <button class="cancel-menu" type="button" onclick="this.closest('details').open=false">Cancel</button>
+        </div>
+      </details>
+    </div>
     <section>
       <h2>{{ p.name }} 🔵</h2>
       <small>मोबाइल नंबर और संपर्क लिंक शेयर करना मना है।</small>
+      <div id="chatAlert" class="chat-alert" role="status" aria-live="polite"></div>
       {% if warning %}<p class="error" role="alert">{{ warning }}</p>{% endif %}
       {% if user.adult_verified %}
         <form action="/call/invite/{{ p.id }}" method="post">
@@ -742,14 +759,16 @@
           <button type="submit">Video Call</button>
         </form>
       {% endif %}
+      <div id="chatMessages" class="chat-live-messages">
       {% for m in msgs %}
-        <div class="msg {% if m.sender == user.id %}mine{% endif %}">
+        <div class="msg {% if m.sender == user.id %}mine{% endif %}" data-message-id="{{ m.id }}">
           <small>{% if m.sender == user.id %}आप{% else %}{{ p.name }}{% endif %}</small><br>
           {{ m.body }}
         </div>
       {% else %}
-        <p class="muted">अभी कोई मैसेज नहीं है।</p>
+        <p class="muted" id="emptyChat">अभी कोई मैसेज नहीं है।</p>
       {% endfor %}
+      </div>
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input name="body" placeholder="Message लिखें" maxlength="2000" required autocomplete="off">
@@ -757,17 +776,38 @@
       </form>
       <a href="/chat/{{ p.id }}">मैसेज Refresh करें</a>
     </section>
-    <section>
-      <form action="/block/{{ p.id }}" method="post">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="secondary" type="submit">Block</button>
-      </form>
-      <form action="/report/{{ p.id }}" method="post">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input name="reason" placeholder="Report करने का कारण" maxlength="500" required>
-        <button type="submit">Report</button>
-      </form>
-    </section>
+    <script>
+    (function(){
+      const endpoint = '/chat/{{ p.id }}/updates';
+      const alertBox = document.getElementById('chatAlert');
+      const messagesBox = document.getElementById('chatMessages');
+      let lastId = Math.max(0, ...Array.from(document.querySelectorAll('[data-message-id]')).map(x => Number(x.dataset.messageId)||0));
+      const shownCalls = new Set();
+      function safeText(el, value){ el.textContent = value; }
+      async function poll(){
+        try{
+          const response = await fetch(endpoint + '?after=' + lastId, {credentials:'same-origin', cache:'no-store'});
+          if(!response.ok) return;
+          const data = await response.json();
+          (data.messages||[]).forEach(m => {
+            if(Number(m.id) <= lastId) return;
+            lastId = Math.max(lastId, Number(m.id));
+            const item = document.createElement('div'); item.className='msg'; item.dataset.messageId=m.id;
+            const who = document.createElement('small'); safeText(who, '{{ p.name|e }}'); item.appendChild(who); item.appendChild(document.createElement('br'));
+            item.appendChild(document.createTextNode(m.body)); messagesBox.appendChild(item);
+            const empty = document.getElementById('emptyChat'); if(empty) empty.remove();
+            alertBox.classList.add('show'); safeText(alertBox, 'नया मैसेज आया है: ' + m.body);
+          });
+          (data.calls||[]).forEach(c => {
+            if(shownCalls.has(c.id)) return; shownCalls.add(c.id);
+            alertBox.classList.add('show'); alertBox.textContent='📞 ' + '{{ p.name|e }}' + ' आपको Video Call कर रहे हैं। ';
+            const link=document.createElement('a'); link.href='/call/'+encodeURIComponent(c.id); link.textContent='Call देखें'; alertBox.appendChild(link);
+          });
+        }catch(e){ /* अगली polling में फिर प्रयास होगा */ }
+      }
+      poll(); setInterval(poll, 3000);
+    })();
+    </script>
 
   {% elif page == 'admin' %}
     <p><a href="/">← Home</a> · <a href="/admin/withdrawals">Withdrawal Requests</a></p>
