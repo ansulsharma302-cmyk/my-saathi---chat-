@@ -130,32 +130,6 @@ CREATE TABLE IF NOT EXISTS password_resets(
     email TEXT PRIMARY KEY, otp_hash TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0, created DOUBLE PRECISION NOT NULL
 );
-CREATE TABLE IF NOT EXISTS live_rooms(
-    id BIGSERIAL PRIMARY KEY, host BIGINT NOT NULL, title TEXT NOT NULL DEFAULT 'Saathi Live',
-    visibility TEXT NOT NULL DEFAULT 'public', status TEXT NOT NULL DEFAULT 'live',
-    created DOUBLE PRECISION NOT NULL, ended DOUBLE PRECISION
-);
-CREATE TABLE IF NOT EXISTS live_access(
-    room_id BIGINT NOT NULL, uid BIGINT NOT NULL, purchased DOUBLE PRECISION NOT NULL,
-    PRIMARY KEY(room_id, uid)
-);
-CREATE TABLE IF NOT EXISTS live_signals(
-    id BIGSERIAL PRIMARY KEY, room_id BIGINT NOT NULL, sender BIGINT NOT NULL,
-    target BIGINT NOT NULL, payload TEXT NOT NULL, created DOUBLE PRECISION NOT NULL
-);
-CREATE TABLE IF NOT EXISTS live_gifts(
-    id BIGSERIAL PRIMARY KEY, room_id BIGINT NOT NULL, sender BIGINT NOT NULL,
-    host BIGINT NOT NULL, gift TEXT NOT NULL, tokens INTEGER NOT NULL,
-    created DOUBLE PRECISION NOT NULL
-);
-CREATE TABLE IF NOT EXISTS app_settings(
-    key TEXT PRIMARY KEY, value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS live_comments(
-    id BIGSERIAL PRIMARY KEY, room_id BIGINT NOT NULL, uid BIGINT NOT NULL,
-    body TEXT NOT NULL, created DOUBLE PRECISION NOT NULL
-);
-
 """
 
 with app.app_context():
@@ -282,38 +256,6 @@ def home():
         selfie=selfie,
         profile_photo=profile_photo
     )
-
-
-@app.get("/me")
-def my_profile_page():
-    u = me()
-    if not u:
-        return redirect("/login")
-    settle_user(u["id"])
-    return render_template(
-        "page.html",
-        page="me",
-        token_balance=balance(u["id"]),
-        earning_balance=earnings(u["id"])
-    )
-
-
-@app.get("/nearby")
-def nearby_page():
-    u = me()
-    if not u:
-        return redirect("/login")
-    # Location is not currently stored by Saathi Chat, so open the verified
-    # discovery list without claiming distance-based sorting.
-    return redirect("/#verifiedProfiles")
-
-
-@app.get("/settings")
-def settings_page():
-    u = me()
-    if not u:
-        return redirect("/login")
-    return render_template("page.html", page="settings")
 
 
 @app.route("/register", methods=["GET"])
@@ -581,6 +523,30 @@ def chat(uid):
     )
 
 
+@app.get("/chat/<int:uid>/updates")
+def chat_updates(uid):
+    """Return new messages and incoming calls for the open chat."""
+    u, p = partner(uid)
+    after = request.args.get("after", 0, type=int)
+    rows = db().execute("""
+        SELECT id, sender, receiver, body FROM messages
+        WHERE sender=? AND receiver=? AND id>?
+        ORDER BY id LIMIT 50
+    """, (uid, u["id"], after)).fetchall()
+    calls = []
+    if u["verified"] and u["adult_verified"]:
+        incoming_rows = db().execute("""
+            SELECT id FROM calls
+            WHERE caller=? AND callee=? AND status='invited' AND created>?
+            ORDER BY created DESC LIMIT 3
+        """, (uid, u["id"], time.time() - 120)).fetchall()
+        calls = [dict(row) for row in incoming_rows]
+    return {
+        "messages": [dict(row) for row in rows],
+        "calls": calls
+    }
+
+
 @app.post("/block/<int:uid>")
 def block(uid):
     u, p = partner(uid)
@@ -592,38 +558,6 @@ def block(uid):
     db().commit()
 
     return redirect("/")
-
-
-@app.get("/blocked")
-def blocked_users():
-    u = me()
-    if not u:
-        return redirect("/login")
-
-    blocked = db().execute("""
-        SELECT users.id, users.name, users.gender
-        FROM blocks
-        JOIN users ON users.id = blocks.other
-        WHERE blocks.uid=? AND users.banned=0
-        ORDER BY users.name
-    """, (u["id"],)).fetchall()
-
-    return render_template("page.html", page="blocked", blocked=blocked)
-
-
-@app.post("/unblock/<int:uid>")
-def unblock(uid):
-    u = me()
-    if not u:
-        return redirect("/login")
-
-    # Unblocking is always free: no wallet or token deduction is performed.
-    db().execute(
-        "DELETE FROM blocks WHERE uid=? AND other=?",
-        (u["id"], uid)
-    )
-    db().commit()
-    return redirect("/blocked")
 
 
 @app.post("/report/<int:uid>")
@@ -1501,164 +1435,8 @@ def admin_withdrawals():
     return render_template("withdrawals.html", rows=rows)
 
 
-# -----------------------------------------------------------------------------
-# Saathi Live + Gifts (additive module; existing routes and billing are untouched)
-# -----------------------------------------------------------------------------
-def live_setting(key, default):
-    row = db().execute("SELECT value FROM app_settings WHERE key=?", (key,)).fetchone()
-    return row[0] if row else str(default)
-
-def live_prices():
-    return {
-        "private": max(0, int(live_setting("private_live_tokens", 100))),
-        "rose": max(1, int(live_setting("gift_rose", 10))),
-        "heart": max(1, int(live_setting("gift_heart", 25))),
-        "crown": max(1, int(live_setting("gift_crown", 100))),
-    }
-
-def live_room(room_id):
-    return db().execute("SELECT * FROM live_rooms WHERE id=? AND status='live'", (room_id,)).fetchone()
-
-def live_can_enter(room, uid):
-    if not room: return False
-    if room["host"] == uid: return True
-    if room["visibility"] == "public": return True
-    return bool(db().execute("SELECT 1 FROM live_access WHERE room_id=? AND uid=?", (room["id"], uid)).fetchone())
-
-@app.get("/live")
-def live_home():
-    u = me()
-    if not u: return redirect("/login")
-    rooms = db().execute("""SELECT r.id,r.host,r.title,r.visibility,r.created,u.name AS host_name
-        FROM live_rooms r JOIN users u ON u.id=r.host
-        WHERE r.status='live' AND u.banned=0 ORDER BY r.created DESC""").fetchall()
-    return render_template("live.html", mode="home", rooms=rooms, prices=live_prices())
-
-@app.post("/live/start")
-def live_start():
-    u = me()
-    if not u or u["admin"] or not u["verified"] or not u["adult_verified"]: abort(403)
-    existing = db().execute("SELECT id FROM live_rooms WHERE host=? AND status='live'", (u["id"],)).fetchone()
-    if existing: return redirect(f"/live/{existing['id']}")
-    title = (request.form.get("title") or "Saathi Live").strip()[:80] or "Saathi Live"
-    visibility = request.form.get("visibility", "public")
-    if visibility not in ("public", "private"): abort(400)
-    cur = db().execute("INSERT INTO live_rooms(host,title,visibility,status,created) VALUES(?,?,?,'live',?) RETURNING id", (u["id"],title,visibility,time.time()))
-    rid = cur.fetchone()[0]
-    db().commit()
-    return redirect(f"/live/{rid}")
-
-@app.get("/live/<int:room_id>")
-def live_view(room_id):
-    u = me()
-    if not u: return redirect("/login")
-    room = live_room(room_id)
-    if not room: abort(404)
-    if not live_can_enter(room, u["id"]):
-        return render_template("live.html", mode="locked", room=room, prices=live_prices(), balance=balance(u["id"]))
-    host = db().execute("SELECT name FROM users WHERE id=?", (room["host"],)).fetchone()
-    return render_template("live.html", mode="room", room=room, host=host, prices=live_prices(), is_host=(room["host"]==u["id"]), session_uid=u["id"], token_balance=balance(u["id"]))
-
-@app.post("/live/<int:room_id>/unlock")
-def live_unlock(room_id):
-    u = me(); room = live_room(room_id)
-    if not u or not room or room["visibility"] != "private" or room["host"] == u["id"]: abort(400)
-    price = live_prices()["private"]
-    d = db()
-    d.execute("SELECT id FROM users WHERE id=? FOR UPDATE", (u["id"],))
-    if d.execute("SELECT 1 FROM live_access WHERE room_id=? AND uid=?", (room_id,u["id"])).fetchone(): return redirect(f"/live/{room_id}")
-    if balance(u["id"]) < price: abort(400, description="Wallet में पर्याप्त Tokens नहीं हैं।")
-    ref = f"private-live:{room_id}:{u['id']}"
-    d.execute("INSERT INTO token_ledger(uid,delta,reference) VALUES(?,?,?) ON CONFLICT(reference) DO NOTHING", (u["id"],-price,ref))
-    d.execute("INSERT INTO live_access(room_id,uid,purchased) VALUES(?,?,?) ON CONFLICT(room_id,uid) DO NOTHING", (room_id,u["id"],time.time()))
-    d.commit()
-    return redirect(f"/live/{room_id}")
-
-@app.post("/live/<int:room_id>/end")
-def live_end(room_id):
-    u=me(); room=live_room(room_id)
-    if not u or not room or room["host"] != u["id"]: abort(403)
-    db().execute("UPDATE live_rooms SET status='ended',ended=? WHERE id=?", (time.time(),room_id))
-    db().commit()
-    return redirect("/live")
-
-@app.get("/live/<int:room_id>/state")
-def live_state(room_id):
-    u=me(); room=live_room(room_id)
-    if not u or not live_can_enter(room,u["id"]): abort(403)
-    viewers=db().execute("SELECT COUNT(DISTINCT sender) FROM live_signals WHERE room_id=? AND created>? AND sender<>?", (room_id,time.time()-35,room["host"])).fetchone()[0]
-    return {"live":True,"viewers":int(viewers or 0),"title":room["title"]}
-
-@app.route("/live/<int:room_id>/signal", methods=["GET","POST"])
-def live_signal(room_id):
-    u=me(); room=live_room(room_id)
-    if not u or not live_can_enter(room,u["id"]): abort(403)
-    if request.method == "POST":
-        try: target=int(request.form.get("target", "0")); payload=request.form.get("payload", "")
-        except ValueError: abort(400)
-        if target<=0 or len(payload)>12000: abort(400)
-        target_ok = (u["id"] != room["host"] and target == room["host"]) or (u["id"] == room["host"] and target != room["host"])
-        if not target_ok: abort(403)
-        # A viewer may signal only to host; host may signal only to an authorized active viewer.
-        if u["id"] != room["host"] and target != room["host"]: abort(403)
-        if u["id"] == room["host"] and not live_can_enter(room,target): abort(403)
-        db().execute("INSERT INTO live_signals(room_id,sender,target,payload,created) VALUES(?,?,?,?,?)", (room_id,u["id"],target,payload,time.time()))
-        db().commit(); return {"ok":True}
-    after=request.args.get("after", "0", type=int)
-    rows=db().execute("SELECT id,sender,payload FROM live_signals WHERE room_id=? AND target=? AND id>? ORDER BY id LIMIT 80", (room_id,u["id"],after)).fetchall()
-    return {"signals":[{"id":r["id"],"sender":r["sender"],"payload":r["payload"]} for r in rows]}
-
-@app.route("/live/<int:room_id>/chat", methods=["GET", "POST"])
-def live_chat(room_id):
-    u=me(); room=live_room(room_id)
-    if not u or not live_can_enter(room,u["id"]): abort(403)
-    d=db()
-    if request.method == "POST":
-        body=(request.form.get("body") or "").strip()
-        if not body or len(body)>240: abort(400)
-        d.execute("INSERT INTO live_comments(room_id,uid,body,created) VALUES(?,?,?,?)", (room_id,u["id"],body,time.time()))
-        d.commit()
-        return {"ok":True}
-    after=request.args.get("after", "0", type=int)
-    rows=d.execute("""SELECT c.id,c.body,u.name FROM live_comments c JOIN users u ON u.id=c.uid
-        WHERE c.room_id=? AND c.id>? ORDER BY c.id ASC LIMIT 60""", (room_id,after)).fetchall()
-    return {"comments":[{"id":r["id"],"name":r["name"],"body":r["body"]} for r in rows]}
-
-
-@app.post("/live/<int:room_id>/gift")
-def live_gift(room_id):
-    u=me(); room=live_room(room_id)
-    if not u or not live_can_enter(room,u["id"]): abort(403)
-    if room["host"]==u["id"]: abort(400,description="आप खुद को Gift नहीं भेज सकते।")
-    gift=request.form.get("gift", "")
-    prices=live_prices()
-    if gift not in ("rose","heart","crown"): abort(400)
-    amount=prices[gift]; d=db()
-    d.execute("SELECT id FROM users WHERE id=? FOR UPDATE", (u["id"],))
-    if balance(u["id"]) < amount: abort(400,description="Wallet में पर्याप्त Tokens नहीं हैं।")
-    cur=d.execute("INSERT INTO live_gifts(room_id,sender,host,gift,tokens,created) VALUES(?,?,?,?,?,?) RETURNING id", (room_id,u["id"],room["host"],gift,amount,time.time()))
-    gift_id=cur.fetchone()[0]
-    d.execute("INSERT INTO token_ledger(uid,delta,reference) VALUES(?,?,?)", (u["id"],-amount,f"live-gift:{gift_id}:sender"))
-    d.execute("INSERT INTO earning_ledger(uid,delta,reference) VALUES(?,?,?)", (room["host"],amount,f"live-gift:{gift_id}:host"))
-    d.commit()
-    return {"ok":True,"gift":gift,"tokens":amount,"message":"Gift भेज दिया गया!"}
-
-@app.route("/admin/live-settings", methods=["GET","POST"])
-def admin_live_settings():
-    u=me()
-    if not u or not u["admin"]: abort(403)
-    if request.method=="POST":
-        vals={"private_live_tokens":request.form.get("private_live_tokens", "100"),"gift_rose":request.form.get("gift_rose", "10"),"gift_heart":request.form.get("gift_heart", "25"),"gift_crown":request.form.get("gift_crown", "100")}
-        for key,val in vals.items():
-            if not val.isdigit() or int(val)<1 or int(val)>100000: abort(400)
-            db().execute("INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", (key,val))
-        db().commit()
-        return redirect("/admin/live-settings?saved=1")
-    return render_template("live.html",mode="settings",prices=live_prices(),saved=(request.args.get("saved")=="1"))
-
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 5000))
     )
-

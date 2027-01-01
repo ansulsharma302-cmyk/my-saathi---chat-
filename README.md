@@ -1,25 +1,19 @@
-# Saathi Chat — अपडेट निर्देश (Hindi)
+# Saathi Chat – Update Notes
 
-## इस पैकेज में
-- `app.py` — नवीनतम Mine/Settings, Blocklist/Free Unblock, Wallet, Earnings, Video Call, Live/Private Live, Live Gifts और Live Chat backend के साथ Admin Gender Lock अपडेट।
-- `templates/page.html` — मुख्य पेज, प्रोफाइल, Admin Panel और कैमरा-सेल्फी UI।
-- `templates/live.html` — Live/Private Live, viewer tokens, comments और gifts।
-- `templates/call.html`, `wallet.html`, `earnings.html`, `withdrawals.html` — मौजूदा संबंधित पेज।
-- `requirements.txt` — Python dependencies।
+This package contains the additive chat UI and notification update.
 
-## GitHub पर अपडेट
-1. ZIP को extract करें।
-2. GitHub repository में `app.py` को replace करें।
-3. `templates` folder के अंदर दी गई सभी HTML फाइलें उसी नाम से upload/replace करें।
-4. `requirements.txt` को भी replace करें।
-5. Commit changes करें। Render पर GitHub deploy पूरा होने दें।
+## Changes
+- Adds a three-dot chat menu with **Block**, **Report**, and **Cancel**.
+- Shows new incoming chat messages in a notification area at the top of the open chat.
+- Shows incoming video-call notifications at the top of the open chat.
+- Removes the purple/blue home-page top-cover gradient while keeping the navigation and existing home features.
+- Includes the latest gender-lock and camera-only live-selfie verification code present in the supplied project update.
 
-## जरूरी सुरक्षा
-- पुरानी database tables या records delete/reset न करें।
-- `DATABASE_URL`, `SECRET_KEY`, Razorpay, Resend और अन्य Render Environment Variables को न बदलें।
-- `gender_locked` कॉलम startup पर सुरक्षित रूप से add होता है; existing users/data delete नहीं होते।
-- Admin पुराने users के लिए Male/Female चुनकर lock कर सकता है। Approve Selfie से पहले gender lock जरूरी है।
-- Selfie input में `capture="user"` front camera का अनुरोध करता है और gallery वाला अलग upload विकल्प हटाता है। Browser/device इस attribute को पूरी तरह enforce नहीं करते; यह cryptographic liveness check नहीं है।
+## Deployment
+1. Back up the current repository files.
+2. Replace the root `app.py` with this package's `app.py`.
+3. Replace `templates/page.html` with this package's `templates/page.html`.
+4. Keep the existing `requirements.txt` unless the package version differs.
+5. Commit/push to GitHub and deploy on Render.
 
-## Upload से पहले
-पहले GitHub में वर्तमान files का backup रखें। कोई भी पुरानी file/database manually delete न करें।
+No database reset or deletion is included. Existing database records are not intentionally modified by this update.
