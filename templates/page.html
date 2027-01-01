@@ -256,7 +256,58 @@
       body:not(.login-body) .verification-panel .actions form{padding:13px;}
     }
 
-  </style>
+  
+    /* Saathi Chat: refreshed social-discovery home, additive visual layer */
+    body:not(.login-body){
+      max-width:760px!important; padding:0 0 104px!important; margin:0 auto!important;
+      background:linear-gradient(145deg,#a9a9ff 0%,#d9b7ff 190px,#f8f7fb 390px,#f8f7fb 100%)!important;
+      color:#282039;
+    }
+    body:not(.login-body) .app-top{padding:18px 18px 12px;align-items:center}
+    body:not(.login-body) .app-brand h1{color:#fff;font-size:1.3rem;text-shadow:0 1px 4px #523b9970}
+    body:not(.login-body) .app-brand small{color:#f6efff}
+    body:not(.login-body) .app-avatar{border:2px solid #fff;box-shadow:0 3px 12px #39205b30}
+    body:not(.login-body) .top-tools{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+    body:not(.login-body) .top-tools .tool-link{min-height:34px;padding:0 9px;font-size:.76rem;border:0;background:#ffffffd9;box-shadow:0 2px 8px #39205b12}
+    body:not(.login-body) .top-tools form{display:none!important}
+    .discover-tabs{display:flex;align-items:center;gap:23px;padding:12px 18px 17px;overflow:hidden}
+    .discover-tab{position:relative;display:inline-flex;align-items:center;gap:5px;color:#f4efff;text-decoration:none;font-size:1.08rem;font-weight:750;white-space:nowrap;padding:5px 0}
+    .discover-tab.active{color:#fff}
+    .discover-tab.active:after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:4px;border-radius:5px;background:#fff}
+    .discover-tab.disabled{opacity:.78;cursor:default}
+    .discover-tab small{font-size:.58rem;background:#ffffff55;border-radius:8px;padding:2px 5px}
+    .discover-trophy{margin-left:auto;text-decoration:none;font-size:1.35rem}
+    body:not(.login-body) .wallet-strip{padding:0 16px;margin:0 0 13px;gap:10px}
+    body:not(.login-body) .wallet-tile{justify-content:center;border-radius:24px;padding:11px 10px;background:#ffffffed;color:#443654;box-shadow:0 3px 12px #3b246a10;font-size:.88rem}
+    body:not(.login-body) .wallet-tile.gold{background:#ffffffed;color:#443654}
+    body:not(.login-body) .saathi-hero,body:not(.login-body) .campaign-slider,
+    body:not(.login-body) .featured-head,body:not(.login-body) .featured-rail,
+    body:not(.login-body) .rail-note,body:not(.login-body) .quick-links,
+    body:not(.login-body) .section-kicker{display:none!important}
+    body:not(.login-body) .discover-head{padding:0 16px;margin:13px 0 8px}
+    body:not(.login-body) .discover-head h2{font-size:1.05rem;color:#4a365d}
+    body:not(.login-body) .search-box{margin:8px 16px 9px}
+    body:not(.login-body) .search-box input{border:0;border-radius:16px;box-shadow:0 3px 12px #3020470d}
+    body:not(.login-body) .filter-tabs{padding:2px 16px 12px;gap:9px}
+    body:not(.login-body) .filter-tab{flex:1;min-width:0;text-align:center;background:#fff;color:#51465d;border-radius:14px;border:1px solid #eee9f4;padding:10px 8px;box-shadow:0 2px 9px #39205b0b}
+    body:not(.login-body) .filter-tab.active{background:#fff;color:#7d32c4;border-color:#fff;box-shadow:0 3px 12px #6b42a51c}
+    body:not(.login-body) .profile-grid{padding:0 14px;gap:12px;align-items:start}
+    body:not(.login-body) .profile-card{border:0;border-radius:14px;box-shadow:0 4px 14px #28143a16;background:#fff;overflow:hidden}
+    body:not(.login-body) .profile-image-wrap{height:clamp(230px,72vw,390px);background:linear-gradient(145deg,#d8c6ef,#b9a4d8)}
+    body:not(.login-body) .profile-image{object-fit:cover}
+    body:not(.login-body) .profile-badge{top:auto;bottom:9px;left:9px;background:#1c1724b8;color:#fff;border:1px solid #ffffff55;backdrop-filter:blur(8px);font-size:.65rem}
+    body:not(.login-body) .profile-info{padding:9px 10px 11px;background:#fff}
+    body:not(.login-body) .profile-name{font-size:.9rem;color:#4b3b59}
+    body:not(.login-body) .profile-meta{font-size:.72rem;margin:4px 0 8px;color:#83778d}
+    body:not(.login-body) .profile-card .link{width:100%;border-radius:9px;padding:8px 7px;background:#fff0f7;color:#8d3b73;border:0;font-weight:800}
+    body:not(.login-body) .bottom-nav{width:min(100%,760px);grid-template-columns:repeat(5,minmax(0,1fr));left:50%;bottom:8px;transform:translateX(-50%);padding:9px 12px calc(9px + env(safe-area-inset-bottom));border:1px solid #ffffffd9;border-radius:32px;background:#ffffffed;box-shadow:0 5px 25px #29153b24;backdrop-filter:blur(16px)}
+    body:not(.login-body) .bottom-nav a{font-size:.67rem;color:#8a8191;padding:4px 1px}
+    body:not(.login-body) .bottom-nav a span{font-size:1.25rem}
+    body:not(.login-body) .bottom-nav a.current{color:#873fe0}
+    @media(min-width:600px){body:not(.login-body) .profile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.profile-image-wrap{height:280px}}
+    @media(max-width:390px){.discover-tabs{gap:17px}.discover-tab{font-size:1rem}body:not(.login-body) .profile-grid{gap:9px;padding:0 10px}body:not(.login-body) .profile-image-wrap{height:clamp(205px,68vw,300px)}}
+
+</style>
 </head>
 <body class="{% if page == 'login' %}login-body{% endif %}">
   {% if page == 'login' %}
@@ -421,6 +472,7 @@
       </section>
       {% endif %}
     {% else %}
+      <div id="pageTop"></div>
       <header class="app-top">
         <div class="app-brand">
           {% if profile_photo %}
@@ -440,6 +492,13 @@
           </form>
         </div>
       </header>
+
+      <nav class="discover-tabs" aria-label="Profile discovery">
+        <a class="discover-tab" href="#verifiedProfiles">Nearby</a>
+        <a class="discover-tab active" href="#verifiedProfiles">Discover</a>
+        <span class="discover-tab disabled" aria-disabled="true" title="Friends फीचर अभी उपलब्ध नहीं है">Friends <small>जल्द</small></span>
+        <a class="discover-trophy" href="/earnings" aria-label="Earnings and rewards">🏆</a>
+      </nav>
 
       <div class="wallet-strip">
         <a class="wallet-tile" href="/wallet"><span>🪙</span><span>Token Wallet</span></a>
@@ -556,9 +615,11 @@
       <p id="noMatch" class="empty-state" hidden>इस खोज में कोई प्रोफाइल नहीं मिली।</p>
 
       <nav class="bottom-nav" aria-label="मुख्य नेविगेशन">
-        <a class="current" href="/"><span>🌐</span>Explore</a>
-        <a href="/wallet"><span>🪙</span>Wallet</a>
-        <a href="/earnings"><span>💰</span>Earnings</a>
+        <a href="/live"><span>📹</span>Live</a>
+        <a class="current" href="#verifiedProfiles"><span>⌕</span>Discover</a>
+        <a href="/wallet"><span>💎</span>Wallet</a>
+        <a href="/earnings"><span>🎁</span>Earnings</a>
+        <a href="#pageTop"><span>👤</span>Me</a>
       </nav>
       <script>
         (function(){
