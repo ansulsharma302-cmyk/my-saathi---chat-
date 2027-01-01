@@ -1503,7 +1503,7 @@ def live_view(room_id):
     if not live_can_enter(room, u["id"]):
         return render_template("live.html", mode="locked", room=room, prices=live_prices(), balance=balance(u["id"]))
     host = db().execute("SELECT name FROM users WHERE id=?", (room["host"],)).fetchone()
-    return render_template("live.html", mode="room", room=room, host=host, prices=live_prices(), is_host=(room["host"]==u["id"]), session_uid=u["id"])
+    return render_template("live.html", mode="room", room=room, host=host, prices=live_prices(), is_host=(room["host"]==u["id"]), session_uid=u["id"], viewer_balance=balance(u["id"]))
 
 @app.post("/live/<int:room_id>/unlock")
 def live_unlock(room_id):
