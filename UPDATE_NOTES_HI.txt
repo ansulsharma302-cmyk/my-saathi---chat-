@@ -1,0 +1,12 @@
+Saathi Chat — Admin Gender Lock + Camera Selfie
+
+इस अपडेट में पुराने Mine/Settings, Blocklist और Free Unblock, Wallet, Earnings, Video Call, Live/Private Live, Live Chat, Tokens और Gifts फीचर्स को साथ रखा गया है।
+
+नए बदलाव:
+1. users.gender_locked कॉलम सुरक्षित migration से add होता है।
+2. Admin सभी existing users का Male/Female चुनकर lock कर सकता है।
+3. Selfie approve करने से पहले Admin Gender Lock आवश्यक है।
+4. Verification selfie form में gallery का अलग विकल्प हटाकर front camera capture request रखा गया है।
+5. Existing users, photos, wallets, tokens, messages और database rows delete/reset नहीं होते।
+
+ध्यान दें: capture=user browser को camera खोलنے کا अनुरोध करता है; यह हर browser में gallery को तकनीकी रूप से रोकने वाला या cryptographic liveness verification नहीं है।

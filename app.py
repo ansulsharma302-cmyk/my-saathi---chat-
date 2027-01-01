@@ -85,7 +85,8 @@ CREATE TABLE IF NOT EXISTS users(
     verified INTEGER DEFAULT 0,
     banned INTEGER DEFAULT 0,
     admin INTEGER DEFAULT 0,
-    adult_verified INTEGER NOT NULL DEFAULT 0
+    adult_verified INTEGER NOT NULL DEFAULT 0,
+    gender_locked INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS profile_photos(
     uid BIGINT PRIMARY KEY, image BYTEA NOT NULL, updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -150,6 +151,10 @@ CREATE TABLE IF NOT EXISTS live_gifts(
 CREATE TABLE IF NOT EXISTS app_settings(
     key TEXT PRIMARY KEY, value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS live_comments(
+    id BIGSERIAL PRIMARY KEY, room_id BIGINT NOT NULL, uid BIGINT NOT NULL,
+    body TEXT NOT NULL, created DOUBLE PRECISION NOT NULL
+);
 
 """
 
@@ -169,6 +174,8 @@ with app.app_context():
     user_cols = columns("users")
     if "adult_verified" not in user_cols:
         d.execute("ALTER TABLE users ADD COLUMN adult_verified INTEGER NOT NULL DEFAULT 0")
+    if "gender_locked" not in user_cols:
+        d.execute("ALTER TABLE users ADD COLUMN gender_locked INTEGER NOT NULL DEFAULT 0")
     report_cols = columns("reports")
     if "status" not in report_cols:
         d.execute("ALTER TABLE reports ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
@@ -668,7 +675,22 @@ def admin():
                 ("banned" if action == "report_ban" else "dismissed", rid)
             )
 
+        elif action == "set_gender":
+            selected_gender = request.form.get("gender", "")
+            if selected_gender not in ("Male", "Female"):
+                abort(400, description="कृपया Male या Female चुनें।")
+            db().execute(
+                "UPDATE users SET gender=?, gender_locked=1 WHERE id=? AND admin=0 AND banned=0",
+                (selected_gender, uid)
+            )
+
         elif action == "verify":
+            gender_ready = db().execute(
+                "SELECT 1 FROM users WHERE id=? AND gender_locked=1 AND gender IN ('Male','Female')",
+                (uid,)
+            ).fetchone()
+            if not gender_ready:
+                abort(400, description="पहले Admin द्वारा Male/Female चुनकर Lock करें।")
             pending = db().execute("""
                 SELECT 1 FROM selfies
                 WHERE uid=? AND status='pending' AND image IS NOT NULL
@@ -917,7 +939,7 @@ def selfie_upload():
     selfie_file = request.files.get("selfie")
 
     if not selfie_file or not selfie_file.filename:
-        abort(400, description="कृपया Camera या Gallery से selfie चुनें।")
+        abort(400, description="कृपया मोबाइल Camera से Live Selfie लें।")
 
     image_data = read_image_upload(selfie_file)
 
@@ -1535,7 +1557,7 @@ def live_view(room_id):
     if not live_can_enter(room, u["id"]):
         return render_template("live.html", mode="locked", room=room, prices=live_prices(), balance=balance(u["id"]))
     host = db().execute("SELECT name FROM users WHERE id=?", (room["host"],)).fetchone()
-    return render_template("live.html", mode="room", room=room, host=host, prices=live_prices(), is_host=(room["host"]==u["id"]), session_uid=u["id"])
+    return render_template("live.html", mode="room", room=room, host=host, prices=live_prices(), is_host=(room["host"]==u["id"]), session_uid=u["id"], token_balance=balance(u["id"]))
 
 @app.post("/live/<int:room_id>/unlock")
 def live_unlock(room_id):
@@ -1585,6 +1607,23 @@ def live_signal(room_id):
     after=request.args.get("after", "0", type=int)
     rows=db().execute("SELECT id,sender,payload FROM live_signals WHERE room_id=? AND target=? AND id>? ORDER BY id LIMIT 80", (room_id,u["id"],after)).fetchall()
     return {"signals":[{"id":r["id"],"sender":r["sender"],"payload":r["payload"]} for r in rows]}
+
+@app.route("/live/<int:room_id>/chat", methods=["GET", "POST"])
+def live_chat(room_id):
+    u=me(); room=live_room(room_id)
+    if not u or not live_can_enter(room,u["id"]): abort(403)
+    d=db()
+    if request.method == "POST":
+        body=(request.form.get("body") or "").strip()
+        if not body or len(body)>240: abort(400)
+        d.execute("INSERT INTO live_comments(room_id,uid,body,created) VALUES(?,?,?,?)", (room_id,u["id"],body,time.time()))
+        d.commit()
+        return {"ok":True}
+    after=request.args.get("after", "0", type=int)
+    rows=d.execute("""SELECT c.id,c.body,u.name FROM live_comments c JOIN users u ON u.id=c.uid
+        WHERE c.room_id=? AND c.id>? ORDER BY c.id ASC LIMIT 60""", (room_id,after)).fetchall()
+    return {"comments":[{"id":r["id"],"name":r["name"],"body":r["body"]} for r in rows]}
+
 
 @app.post("/live/<int:room_id>/gift")
 def live_gift(room_id):
