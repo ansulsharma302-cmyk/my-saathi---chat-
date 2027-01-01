@@ -150,6 +150,10 @@ CREATE TABLE IF NOT EXISTS live_gifts(
 CREATE TABLE IF NOT EXISTS app_settings(
     key TEXT PRIMARY KEY, value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS live_comments(
+    id BIGSERIAL PRIMARY KEY, room_id BIGINT NOT NULL, uid BIGINT NOT NULL,
+    body TEXT NOT NULL, created DOUBLE PRECISION NOT NULL
+);
 
 """
 
@@ -1503,7 +1507,7 @@ def live_view(room_id):
     if not live_can_enter(room, u["id"]):
         return render_template("live.html", mode="locked", room=room, prices=live_prices(), balance=balance(u["id"]))
     host = db().execute("SELECT name FROM users WHERE id=?", (room["host"],)).fetchone()
-    return render_template("live.html", mode="room", room=room, host=host, prices=live_prices(), is_host=(room["host"]==u["id"]), session_uid=u["id"], viewer_balance=balance(u["id"]))
+    return render_template("live.html", mode="room", room=room, host=host, prices=live_prices(), is_host=(room["host"]==u["id"]), session_uid=u["id"], token_balance=balance(u["id"]))
 
 @app.post("/live/<int:room_id>/unlock")
 def live_unlock(room_id):
@@ -1554,6 +1558,28 @@ def live_signal(room_id):
     rows=db().execute("SELECT id,sender,payload FROM live_signals WHERE room_id=? AND target=? AND id>? ORDER BY id LIMIT 80", (room_id,u["id"],after)).fetchall()
     return {"signals":[{"id":r["id"],"sender":r["sender"],"payload":r["payload"]} for r in rows]}
 
+@app.route("/live/<int:room_id>/chat", methods=["GET", "POST"])
+def live_chat(room_id):
+    u=me(); room=live_room(room_id)
+    if not u or not live_can_enter(room,u["id"]): abort(403)
+    d=db()
+    if request.method == "POST":
+        body=(request.form.get("body") or "").strip()
+        if not body or len(body)>240: abort(400)
+        d.execute("INSERT INTO live_comments(room_id,uid,body,created) VALUES(?,?,?,?)", (room_id,u["id"],body,time.time()))
+        d.commit()
+        return {"ok":True}
+    after=request.args.get("after", "0", type=int)
+    rows=d.execute("""SELECT c.id,c.body,u.name FROM live_comments c JOIN users u ON u.id=c.uid
+        WHERE c.room_id=? AND c.id>? ORDER BY c.id ASC LIMIT 60""", (room_id,after)).fetchall()
+    return {"comments":[{"id":r["id"],"name":r["name"],"body":r["body"]} for r in rows]}
+
+@app.get("/live/<int:room_id>/balance")
+def live_balance(room_id):
+    u=me(); room=live_room(room_id)
+    if not u or not live_can_enter(room,u["id"]): abort(403)
+    return {"balance":balance(u["id"])}
+
 @app.post("/live/<int:room_id>/gift")
 def live_gift(room_id):
     u=me(); room=live_room(room_id)
@@ -1570,7 +1596,7 @@ def live_gift(room_id):
     d.execute("INSERT INTO token_ledger(uid,delta,reference) VALUES(?,?,?)", (u["id"],-amount,f"live-gift:{gift_id}:sender"))
     d.execute("INSERT INTO earning_ledger(uid,delta,reference) VALUES(?,?,?)", (room["host"],amount,f"live-gift:{gift_id}:host"))
     d.commit()
-    return {"ok":True,"gift":gift,"tokens":amount,"message":"Gift भेज दिया गया!"}
+    return {"ok":True,"gift":gift,"tokens":amount,"balance":balance(u["id"]),"message":"Gift भेज दिया गया!"}
 
 @app.route("/admin/live-settings", methods=["GET","POST"])
 def admin_live_settings():
