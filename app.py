@@ -258,6 +258,28 @@ def home():
     )
 
 
+@app.get("/me")
+def my_profile_page():
+    u = me()
+    if not u:
+        return redirect("/login")
+    settle_user(u["id"])
+    return render_template(
+        "page.html",
+        page="me",
+        token_balance=balance(u["id"]),
+        earning_balance=earnings(u["id"])
+    )
+
+
+@app.get("/nearby")
+def nearby_page():
+    u = me()
+    if not u:
+        return redirect("/login")
+    return redirect("/#verifiedProfiles")
+
+
 @app.route("/register", methods=["GET"])
 def register():
     return render_template("page.html", page="register", error="")

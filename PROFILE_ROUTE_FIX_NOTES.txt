@@ -1,0 +1,5 @@
+Saathi Chat Profile Route Fix
+
+This is the complete latest Chat Notifications/Menu/Home Cover update ZIP with an additive app.py route fix. The missing /me route has been restored, and /nearby is also restored as a redirect to the verified profiles section. Existing files and features from the source ZIP are retained.
+
+Upload/replace the project files from this ZIP in the same way as the previous update, then deploy. Do not upload this ZIP as a single file to Render; extract it and replace the corresponding app.py, templates/page.html, requirements.txt and README.md files.
