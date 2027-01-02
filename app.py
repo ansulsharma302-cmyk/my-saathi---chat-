@@ -151,6 +151,11 @@ with app.app_context():
     for statement in SCHEMA.split(";"):
         if statement.strip():
             d.execute(statement)
+    # Upgrade existing databases too: CREATE TABLE IF NOT EXISTS does not add
+    # columns to a table that was created by an older app version.
+    d.execute("ALTER TABLE live_rooms ADD COLUMN IF NOT EXISTS is_private INTEGER NOT NULL DEFAULT 0")
+    d.execute("ALTER TABLE live_rooms ADD COLUMN IF NOT EXISTS entry_tokens INTEGER NOT NULL DEFAULT 50")
+    d.execute("ALTER TABLE live_rooms ADD COLUMN IF NOT EXISTS ended DOUBLE PRECISION")
     d.commit()
 
     def columns(table):
