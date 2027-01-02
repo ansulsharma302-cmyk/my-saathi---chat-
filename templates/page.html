@@ -638,6 +638,30 @@
       </script>
     {% endif %}
 
+  {% elif page == 'live' %}
+    <style>
+      .live-wrap{max-width:760px;margin:0 auto;padding:12px}.live-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.live-card{background:#fff;border:1px solid #eee5f5;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 5px 18px #3420440a}.live-tag{display:inline-block;border-radius:18px;padding:4px 10px;background:#fff0f0;color:#c52d55;font-weight:800;font-size:.82rem}.live-actions{display:flex;gap:8px;flex-wrap:wrap}.live-actions a,.live-actions button{display:inline-block;text-decoration:none;border:0;border-radius:12px;padding:11px 15px;background:#7a35a6;color:white;font-weight:750}.live-muted{color:#766d7d;font-size:.92rem}.live-input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd1e8;border-radius:12px;margin:6px 0 12px}
+    </style>
+    <main class="live-wrap">
+      <div class="live-head"><h1>🔴 Saathi Live</h1><a href="/">← Home</a></div>
+      <p class="live-muted">Live rooms, Private Live और Gifts</p>
+      {% if user and user.verified and user.adult_verified and not user.admin %}
+        {% if my_room %}<p class="live-card">आपका Live चालू है। <a href="/live/{{ my_room.id }}">Live खोलें</a></p>{% else %}
+        <form class="live-card" action="/live/start" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><h3>अपना Live शुरू करें</h3><label>Live का नाम</label><input class="live-input" name="title" maxlength="80" placeholder="मेरे साथ जुड़ें"><label><input type="checkbox" name="is_private" value="yes"> Private Live (जुड़ने के लिए 50 Tokens)</label><p><button type="submit">🔴 Live शुरू करें</button></p></form>{% endif %}
+      {% else %}<p class="live-card">Live शुरू करने और देखने के लिए Admin द्वारा Verified 18+ account जरूरी है।</p>{% endif %}
+      <h2>अभी Live</h2>
+      {% for r in rooms %}<article class="live-card"><span class="live-tag">● LIVE</span> <h3>{{ r.title }}</h3><p class="live-muted">Host: {{ r.host_name }} · {% if r.is_private %}🔒 Private · 50 Tokens{% else %}🌍 Public{% endif %}</p>{% if private_room and private_room.id == r.id %}<form action="/live/{{ r.id }}/join" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">50 Tokens देकर Private Live Join करें</button></form>{% else %}<div class="live-actions"><a href="/live/{{ r.id }}">Live देखें / Join करें</a></div>{% endif %}</article>{% else %}<p class="live-card">अभी कोई Live चालू नहीं है। आप verified हैं तो अपना Live शुरू कर सकते हैं।</p>{% endfor %}
+      <p class="live-muted">Token Balance: {{ token_balance }}</p>
+    </main>
+    <nav class="mine-bottom"><a class="current" href="/live"><span>📹</span>Live</a><a href="/#verifiedProfiles"><span>⌕</span>Discover</a><a href="/wallet"><span>💎</span>Wallet</a><a href="/earnings"><span>🎁</span>Earnings</a><a href="/me"><span>👤</span>Me</a></nav>
+
+  {% elif page == 'live_room' %}
+    <style>.room-wrap{max-width:760px;margin:0 auto;padding:14px}.room-stage{background:linear-gradient(145deg,#24112f,#5b2675);color:white;border-radius:20px;min-height:250px;display:grid;place-items:center;text-align:center;padding:20px}.room-panel{background:white;border:1px solid #eee5f5;border-radius:16px;padding:15px;margin:12px 0}.gift-buttons{display:flex;gap:8px;flex-wrap:wrap}.gift-buttons button{border:0;border-radius:12px;background:#7a35a6;color:white;padding:11px;font-weight:700}</style>
+    <main class="room-wrap"><p><a href="/live">← सभी Live</a></p><div class="room-stage"><div><div style="font-size:3rem">🔴</div><h1>{{ room.title }}</h1><p>Host: {{ room.host_name }}</p><p>Saathi Chat Live Room</p><small>इस कमरे में अभी लाइव वीडियो प्रसारण कनेक्ट नहीं है।</small></div></div>
+      <section class="room-panel"><b>👀 Viewers:</b> {{ viewers }} · <b>🪙 आपके Tokens:</b> {{ token_balance }}
+      {% if room.host == user.id %}<form action="/live/{{ room.id }}/end" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Live बंद करें</button></form>{% else %}<h3>🎁 Gift भेजें</h3><form action="/live/{{ room.id }}/gift" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="gift-buttons"><button name="gift" value="Rose">🌹 Rose · 10</button><button name="gift" value="Heart">❤️ Heart · 50</button><button name="gift" value="Diamond">💎 Diamond · 100</button><button name="gift" value="Crown">👑 Crown · 250</button></div></form>{% endif %}</section>
+      <section class="room-panel"><h3>🎁 Recent Gifts</h3>{% for g in gifts %}<p>{{ g.sender_name }} ने {{ g.gift_name }} भेजा · {{ g.tokens }} Tokens</p>{% else %}<p>अभी कोई Gift नहीं आया।</p>{% endfor %}</section>
+    </main>
   {% elif page == 'me' %}
     <style>
       .mine-hero{margin:-14px -14px 16px;padding:26px 20px 24px;background:radial-gradient(circle at 12% 0%,#9ca7ff 0,transparent 36%),radial-gradient(circle at 78% 0%,#d66af1 0,transparent 42%),linear-gradient(145deg,#8778f7,#d9b9f8 62%,#f5efff);color:#241c32;border-radius:0 0 22px 22px}
