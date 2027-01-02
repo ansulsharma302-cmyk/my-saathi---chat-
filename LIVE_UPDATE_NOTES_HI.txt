@@ -1,0 +1,26 @@
+Saathi Chat – Live Route, Private Entry aur Gifts Update
+
+Is update mein pichhle Chat Notifications / Menu / Home Cover / Profile Route fix wale poore project ko base banaya gaya hai. Purane app.py aur templates/page.html ko hataya nahi gaya; unmein additive changes kiye gaye hain.
+
+Naye changes:
+- /live page aur Live navigation ke liye Flask route.
+- Verified 18+ users ke liye Live room create/end.
+- Public aur Private Live room listing.
+- Private Live join par 50 Tokens charge; duplicate join par dobara charge nahi.
+- Rose (10), Heart (50), Diamond (100), Crown (250) token gifts.
+- Gift bhejne par sender ke tokens debit aur host ke earning ledger mein ₹1/₹1/₹2/₹5 credit.
+- Live room, access aur gift ke liye PostgreSQL tables auto-create honge; existing tables/data delete nahi hote.
+
+Zaroori limitation:
+Yeh update Live page, room management, private-entry payment aur gifts ka backend banata hai. Is package mein actual camera-to-viewer live video/audio streaming abhi connect nahi hai. Live room screen par yeh baat saaf dikhayi gayi hai. Actual video broadcast ke liye alag WebRTC/streaming service integration aur testing chahiye.
+
+Deploy:
+1. Pehle GitHub repository ka backup rakhein.
+2. ZIP extract karein.
+3. Root app.py ko package ke app.py se replace karein.
+4. templates/page.html ko package ke templates/page.html se replace karein.
+5. requirements.txt ko existing ke saath compare karein; agar same ho to rakh sakte hain.
+6. GitHub commit/push karein, phir Render deploy complete hone dein.
+7. Deploy ke baad login karke https://my-saathi-chat.onrender.com/live kholein.
+
+DATABASE_URL, SECRET_KEY aur baaki Render environment variables ko delete/change na karein. Database reset na karein.

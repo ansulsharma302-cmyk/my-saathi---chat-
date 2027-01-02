@@ -130,6 +130,20 @@ CREATE TABLE IF NOT EXISTS password_resets(
     email TEXT PRIMARY KEY, otp_hash TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0, created DOUBLE PRECISION NOT NULL
 );
+CREATE TABLE IF NOT EXISTS live_rooms(
+    id TEXT PRIMARY KEY, host BIGINT NOT NULL REFERENCES users(id), title TEXT NOT NULL,
+    is_private INTEGER NOT NULL DEFAULT 0, entry_tokens INTEGER NOT NULL DEFAULT 50,
+    active INTEGER NOT NULL DEFAULT 1, created DOUBLE PRECISION NOT NULL, ended DOUBLE PRECISION
+);
+CREATE TABLE IF NOT EXISTS live_access(
+    room_id TEXT NOT NULL REFERENCES live_rooms(id), uid BIGINT NOT NULL REFERENCES users(id),
+    paid_tokens INTEGER NOT NULL DEFAULT 0, created DOUBLE PRECISION NOT NULL, PRIMARY KEY(room_id,uid)
+);
+CREATE TABLE IF NOT EXISTS live_gifts(
+    id BIGSERIAL PRIMARY KEY, room_id TEXT NOT NULL REFERENCES live_rooms(id),
+    sender BIGINT NOT NULL REFERENCES users(id), host BIGINT NOT NULL REFERENCES users(id),
+    gift_name TEXT NOT NULL, tokens INTEGER NOT NULL, created DOUBLE PRECISION NOT NULL
+);
 """
 
 with app.app_context():
@@ -278,6 +292,127 @@ def nearby_page():
     if not u:
         return redirect("/login")
     return redirect("/#verifiedProfiles")
+
+
+# Live rooms: room discovery, private entry and token gifts.
+@app.get("/live")
+def live_page():
+    u = me()
+    if not u:
+        return redirect("/login")
+    rooms = db().execute("""
+        SELECT r.id,r.title,r.is_private,r.entry_tokens,r.created,u.name AS host_name
+        FROM live_rooms r JOIN users u ON u.id=r.host
+        WHERE r.active=1 AND u.banned=0 AND u.verified=1
+        ORDER BY r.created DESC LIMIT 100
+    """).fetchall()
+    my_room = db().execute(
+        "SELECT id FROM live_rooms WHERE host=? AND active=1 ORDER BY created DESC LIMIT 1",
+        (u["id"],)
+    ).fetchone()
+    return render_template("page.html", page="live", rooms=rooms, my_room=my_room, token_balance=balance(u["id"]))
+
+
+@app.post("/live/start")
+def live_start():
+    u = me()
+    if not u or u["admin"] or not u["verified"] or not u["adult_verified"]:
+        abort(403, description="Live शुरू करने के लिए verified 18+ account जरूरी है।")
+    existing = db().execute(
+        "SELECT id FROM live_rooms WHERE host=? AND active=1 LIMIT 1", (u["id"],)
+    ).fetchone()
+    if existing:
+        return redirect("/live/" + existing["id"])
+    title = (request.form.get("title") or "Saathi Chat Live").strip()[:80] or "Saathi Chat Live"
+    private = 1 if request.form.get("is_private") == "yes" else 0
+    entry_tokens = 50
+    room_id = secrets.token_urlsafe(12)
+    db().execute(
+        "INSERT INTO live_rooms(id,host,title,is_private,entry_tokens,active,created) VALUES(?,?,?,?,?,1,?)",
+        (room_id,u["id"],title,private,entry_tokens,time.time())
+    )
+    db().commit()
+    return redirect("/live/" + room_id)
+
+
+@app.get("/live/<room_id>")
+def live_room_page(room_id):
+    u = me()
+    if not u:
+        return redirect("/login")
+    room = db().execute("""
+        SELECT r.*,u.name AS host_name FROM live_rooms r JOIN users u ON u.id=r.host
+        WHERE r.id=? AND r.active=1 AND u.banned=0
+    """,(room_id,)).fetchone()
+    if not room:
+        abort(404)
+    has_access = room["host"] == u["id"] or not room["is_private"] or bool(db().execute(
+        "SELECT 1 FROM live_access WHERE room_id=? AND uid=?",(room_id,u["id"])
+    ).fetchone())
+    if not has_access:
+        return render_template("page.html",page="live",rooms=[room],my_room=None,token_balance=balance(u["id"]),private_room=room)
+    gifts = db().execute("""
+        SELECT g.gift_name,g.tokens,g.created,u.name AS sender_name FROM live_gifts g
+        JOIN users u ON u.id=g.sender WHERE g.room_id=? ORDER BY g.id DESC LIMIT 30
+    """,(room_id,)).fetchall()
+    viewers = db().execute("SELECT COUNT(*) FROM live_access WHERE room_id=?",(room_id,)).fetchone()[0]
+    return render_template("page.html",page="live_room",room=room,gifts=gifts,viewers=viewers,token_balance=balance(u["id"]))
+
+
+@app.post("/live/<room_id>/join")
+def live_join(room_id):
+    u = me()
+    if not u or u["admin"] or not u["verified"] or not u["adult_verified"]:
+        abort(403, description="Live देखने के लिए verified 18+ account जरूरी है।")
+    d=db(); d.execute("BEGIN")
+    room=d.execute("SELECT * FROM live_rooms WHERE id=? AND active=1 FOR UPDATE",(room_id,)).fetchone()
+    if not room:
+        d.rollback(); abort(404)
+    if room["host"] == u["id"] or not room["is_private"]:
+        d.execute("INSERT INTO live_access(room_id,uid,paid_tokens,created) VALUES(?,?,0,?) ON CONFLICT(room_id,uid) DO NOTHING",(room_id,u["id"],time.time()))
+        d.commit(); return redirect("/live/"+room_id)
+    access=d.execute("SELECT 1 FROM live_access WHERE room_id=? AND uid=?",(room_id,u["id"])).fetchone()
+    if not access:
+        d.execute("SELECT id FROM users WHERE id=? FOR UPDATE",(u["id"],))
+        if balance(u["id"]) < room["entry_tokens"]:
+            d.rollback(); abort(400, description="पर्याप्त Tokens नहीं हैं। पहले Wallet में Tokens जोड़ें।")
+        d.execute("INSERT INTO token_ledger(uid,delta,reference) VALUES(?,?,?)",(u["id"],-room["entry_tokens"],"live-entry:"+room_id+":"+str(u["id"])))
+        d.execute("INSERT INTO live_access(room_id,uid,paid_tokens,created) VALUES(?,?,?,?)",(room_id,u["id"],room["entry_tokens"],time.time()))
+    d.commit(); return redirect("/live/"+room_id)
+
+
+@app.post("/live/<room_id>/gift")
+def live_send_gift(room_id):
+    u=me()
+    if not u or u["admin"] or not u["verified"] or not u["adult_verified"]:
+        abort(403)
+    gift=request.form.get("gift","")
+    options={"Rose":(10,1),"Heart":(50,1),"Diamond":(100,2),"Crown":(250,5)}
+    if gift not in options: abort(400)
+    cost,earning=options[gift]
+    d=db(); d.execute("BEGIN")
+    room=d.execute("SELECT * FROM live_rooms WHERE id=? AND active=1 FOR UPDATE",(room_id,)).fetchone()
+    if not room: d.rollback(); abort(404)
+    if room["host"]==u["id"]: d.rollback(); abort(400,description="अपने Live में Gift नहीं भेज सकते।")
+    if room["is_private"] and not d.execute("SELECT 1 FROM live_access WHERE room_id=? AND uid=?",(room_id,u["id"])).fetchone():
+        d.rollback(); abort(403)
+    d.execute("SELECT id FROM users WHERE id=? FOR UPDATE",(u["id"],))
+    if balance(u["id"]) < cost: d.rollback(); abort(400,description="पर्याप्त Tokens नहीं हैं।")
+    gift_id=secrets.token_hex(12)
+    d.execute("INSERT INTO token_ledger(uid,delta,reference) VALUES(?,?,?)",(u["id"],-cost,"live-gift:"+gift_id))
+    d.execute("INSERT INTO earning_ledger(uid,delta,reference) VALUES(?,?,?)",(room["host"],earning,"live-gift:"+gift_id))
+    d.execute("INSERT INTO live_gifts(room_id,sender,host,gift_name,tokens,created) VALUES(?,?,?,?,?,?)",(room_id,u["id"],room["host"],gift,cost,time.time()))
+    d.commit(); return redirect("/live/"+room_id)
+
+
+@app.post("/live/<room_id>/end")
+def live_end(room_id):
+    u=me()
+    if not u: return redirect("/login")
+    cur=db().execute("UPDATE live_rooms SET active=0,ended=? WHERE id=? AND host=? AND active=1",(time.time(),room_id,u["id"]))
+    db().commit()
+    if cur.rowcount != 1: abort(403)
+    return redirect("/live")
 
 
 @app.route("/register", methods=["GET"])
