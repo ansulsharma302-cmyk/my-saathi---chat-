@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS selfies(
 );
 CREATE TABLE IF NOT EXISTS messages(
     id BIGSERIAL PRIMARY KEY, sender BIGINT, receiver BIGINT, body TEXT NOT NULL,
-    media_type TEXT, media_name TEXT, media_data BYTEA
+    media BYTEA, media_mime TEXT, media_name TEXT
 );
 CREATE TABLE IF NOT EXISTS blocks(uid BIGINT, other BIGINT, PRIMARY KEY(uid, other));
 CREATE TABLE IF NOT EXISTS reports(
@@ -145,6 +145,12 @@ CREATE TABLE IF NOT EXISTS live_gifts(
     sender BIGINT NOT NULL REFERENCES users(id), host BIGINT NOT NULL REFERENCES users(id),
     gift_name TEXT NOT NULL, tokens INTEGER NOT NULL, created DOUBLE PRECISION NOT NULL
 );
+CREATE TABLE IF NOT EXISTS live_signals(
+    id BIGSERIAL PRIMARY KEY, room_id TEXT NOT NULL, sender BIGINT NOT NULL, receiver BIGINT NOT NULL, payload TEXT NOT NULL, created DOUBLE PRECISION NOT NULL
+);
+CREATE TABLE IF NOT EXISTS live_presence(
+    room_id TEXT NOT NULL, uid BIGINT NOT NULL, last_seen DOUBLE PRECISION NOT NULL, PRIMARY KEY(room_id,uid)
+);
 CREATE TABLE IF NOT EXISTS chat_gifts(
     id BIGSERIAL PRIMARY KEY, sender BIGINT NOT NULL REFERENCES users(id),
     receiver BIGINT NOT NULL REFERENCES users(id), gift_name TEXT NOT NULL,
@@ -166,10 +172,11 @@ with app.app_context():
     # Existing live_gifts tables may predate the gift_name field. Add it safely.
     # Existing gift rows receive a neutral label; no rows are deleted or reset.
     d.execute("ALTER TABLE live_gifts ADD COLUMN IF NOT EXISTS gift_name TEXT NOT NULL DEFAULT 'Gift'")
-    # Safe message-media migration: existing messages remain unchanged.
-    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_type TEXT")
+    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media BYTEA")
+    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_mime TEXT")
     d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_name TEXT")
-    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_data BYTEA")
+    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at DOUBLE PRECISION")
+    d.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen DOUBLE PRECISION")
     d.commit()
 
     def columns(table):
@@ -471,8 +478,11 @@ def live_room_page(room_id):
         SELECT g.gift_name,g.tokens,g.created,u.name AS sender_name FROM live_gifts g
         JOIN users u ON u.id=g.sender WHERE g.room_id=? ORDER BY g.id DESC LIMIT 30
     """,(room_id,)).fetchall()
-    viewers = db().execute("SELECT COUNT(*) FROM live_access WHERE room_id=?",(room_id,)).fetchone()[0]
-    return render_template("page.html",page="live_room",room=room,gifts=gifts,viewers=viewers,token_balance=balance(u["id"]))
+    viewers = db().execute("SELECT COUNT(*) FROM live_presence WHERE room_id=? AND last_seen>?",(room_id,time.time()-45)).fetchone()[0]
+    ice_servers = [{"urls": "stun:stun.l.google.com:19302"}]
+    if os.environ.get("TURN_URL"):
+        ice_servers.append({"urls":os.environ["TURN_URL"],"username":os.environ.get("TURN_USERNAME", ""),"credential":os.environ.get("TURN_PASSWORD", "")})
+    return render_template("page.html",page="live_room",room=room,gifts=gifts,viewers=viewers,token_balance=balance(u["id"]),live_ice=ice_servers)
 
 
 @app.post("/live/<room_id>/join")
@@ -521,6 +531,53 @@ def live_send_gift(room_id):
     d.commit(); return redirect("/live/"+room_id)
 
 
+@app.route("/live/<room_id>/signal", methods=["GET", "POST"])
+def live_signal(room_id):
+    u=me()
+    if not u or not u["verified"] or not u["adult_verified"] or u["admin"]:
+        abort(403)
+    room=db().execute("SELECT * FROM live_rooms WHERE id=? AND active=1",(room_id,)).fetchone()
+    if not room:
+        abort(404)
+    allowed = room["host"] == u["id"] or not room["is_private"] or db().execute("SELECT 1 FROM live_access WHERE room_id=? AND uid=?",(room_id,u["id"])).fetchone()
+    if not allowed:
+        abort(403)
+    if request.method == "POST":
+        try:
+            receiver=int(request.form.get("receiver", "0"))
+            payload=request.form.get("payload", "")
+            obj=json.loads(payload)
+        except Exception:
+            abort(400)
+        if receiver == u["id"] or len(payload)>100000 or obj.get("type") not in ("ready","offer","answer","ice","bye"):
+            abort(400)
+        if receiver != room["host"] and not db().execute("SELECT 1 FROM live_presence WHERE room_id=? AND uid=? AND last_seen>?",(room_id,receiver,time.time()-45)).fetchone():
+            abort(403)
+        db().execute("INSERT INTO live_signals(room_id,sender,receiver,payload,created) VALUES(?,?,?,?,?)",(room_id,u["id"],receiver,payload,time.time()))
+        db().commit()
+        return {"ok":True}
+    after=request.args.get("after",0,type=int)
+    rows=db().execute("SELECT id,sender,payload FROM live_signals WHERE room_id=? AND receiver=? AND id>? ORDER BY id LIMIT 100",(room_id,u["id"],after)).fetchall()
+    return {"signals":[{"id":r["id"],"sender":r["sender"],"payload":json.loads(r["payload"])} for r in rows]}
+
+
+@app.post("/live/<room_id>/presence")
+def live_presence(room_id):
+    u=me()
+    if not u or not u["verified"] or not u["adult_verified"] or u["admin"]:
+        abort(403)
+    room=db().execute("SELECT * FROM live_rooms WHERE id=? AND active=1",(room_id,)).fetchone()
+    if not room:
+        abort(404)
+    allowed=room["host"]==u["id"] or not room["is_private"] or db().execute("SELECT 1 FROM live_access WHERE room_id=? AND uid=?",(room_id,u["id"])).fetchone()
+    if not allowed:
+        abort(403)
+    db().execute("INSERT INTO live_presence(room_id,uid,last_seen) VALUES(?,?,?) ON CONFLICT(room_id,uid) DO UPDATE SET last_seen=excluded.last_seen",(room_id,u["id"],time.time()))
+    db().commit()
+    viewers=db().execute("SELECT COUNT(*) FROM live_presence WHERE room_id=? AND last_seen>?",(room_id,time.time()-45)).fetchone()[0]
+    return {"ok":True,"viewers":viewers}
+
+
 @app.post("/live/<room_id>/end")
 def live_end(room_id):
     u=me()
@@ -528,6 +585,9 @@ def live_end(room_id):
     cur=db().execute("UPDATE live_rooms SET active=0,ended=? WHERE id=? AND host=? AND active=1",(time.time(),room_id,u["id"]))
     db().commit()
     if cur.rowcount != 1: abort(403)
+    db().execute("DELETE FROM live_presence WHERE room_id=?",(room_id,))
+    db().execute("DELETE FROM live_signals WHERE room_id=?",(room_id,))
+    db().commit()
     return redirect("/live")
 
 
@@ -765,42 +825,84 @@ def contact_sharing(message):
     return False
 
 
+@app.get("/user-status/<int:uid>")
+def user_status(uid):
+    u,p=partner(uid)
+    online=bool(p["last_seen"] and p["last_seen"]>time.time()-90)
+    return {"online":online,"label":"Online" if online else "Offline"}
+
+
+@app.post("/heartbeat")
+def heartbeat():
+    u = me()
+    if not u:
+        abort(401)
+    db().execute("UPDATE users SET last_seen=? WHERE id=?", (time.time(), u["id"]))
+    db().commit()
+    return {"ok": True}
+
+
 @app.get("/messages")
 def messages_inbox():
     u = me()
     if not u:
         return redirect("/login")
     rows = db().execute("""
-        SELECT x.id, x.sender, x.receiver, x.body, x.media_type,
-               x.media_name, x.created_at, partner.id AS partner_id, partner.name AS partner_name,
-               EXISTS(SELECT 1 FROM profile_photos ph WHERE ph.uid=partner.id) AS profile_photo
-        FROM (
-            SELECT m.*, NULL::timestamp AS created_at,
-                   CASE WHEN m.sender=? THEN m.receiver ELSE m.sender END AS peer_id
-            FROM messages m
-            WHERE m.sender=? OR m.receiver=?
-        ) x
-        JOIN users partner ON partner.id=x.peer_id
-        WHERE partner.banned=0 AND partner.verified=1
+        SELECT u.id AS partner_id, u.name, u.verified, last_msg.id AS last_id,
+               last_msg.body AS last_body,
+               (SELECT COUNT(*) FROM messages unread
+                WHERE unread.sender=u.id AND unread.receiver=? AND unread.read_at IS NULL) AS unread
+        FROM users u
+        JOIN LATERAL (
+          SELECT id, body FROM messages
+          WHERE (sender=u.id AND receiver=?) OR (sender=? AND receiver=u.id)
+          ORDER BY id DESC LIMIT 1
+        ) last_msg ON TRUE
+        WHERE u.id<>? AND u.banned=0
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE
-              (b.uid=? AND b.other=partner.id) OR (b.uid=partner.id AND b.other=?))
-          AND x.id=(SELECT MAX(m2.id) FROM messages m2
-                    WHERE (m2.sender=? AND m2.receiver=x.peer_id)
-                       OR (m2.sender=x.peer_id AND m2.receiver=?))
-        ORDER BY x.id DESC
-    """, (u["id"],u["id"],u["id"],u["id"],u["id"],u["id"],u["id"])).fetchall()
+            (b.uid=? AND b.other=u.id) OR (b.uid=u.id AND b.other=?))
+        ORDER BY last_msg.id DESC LIMIT 100
+    """, (u["id"],u["id"],u["id"],u["id"],u["id"],u["id"])).fetchall()
     return render_template("page.html", page="messages", conversations=rows)
 
 
 @app.route("/chat/<int:uid>", methods=["GET", "POST"])
 def chat(uid):
     u, p = partner(uid)
+    db().execute("UPDATE messages SET read_at=? WHERE sender=? AND receiver=? AND read_at IS NULL", (time.time(), uid, u["id"]))
+    db().commit()
     warning = None
     notice = None
 
     if request.method == "POST":
         action = request.form.get("action", "message")
-        if action == "gift":
+        if action == "media":
+            upload = request.files.get("media")
+            if not upload or not upload.filename:
+                warning = "Gallery से फोटो या वीडियो चुनें।"
+            else:
+                raw = upload.read(25 * 1024 * 1024 + 1)
+                mime = (upload.mimetype or "").lower()
+                allowed = {"image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"}
+                if not raw:
+                    warning = "चुनी गई फाइल खाली है।"
+                elif len(raw) > 25 * 1024 * 1024:
+                    warning = "फोटो/वीडियो अधिकतम 25 MB का होना चाहिए।"
+                elif mime not in allowed:
+                    warning = "केवल JPG, PNG, WEBP फोटो या MP4, WEBM, MOV वीडियो भेजें।"
+                else:
+                    if mime.startswith("image/"):
+                        try:
+                            im = Image.open(BytesIO(raw)); im.verify()
+                        except Exception:
+                            warning = "फोटो फाइल सही नहीं है।"
+                    if not warning:
+                        label = "📷 Photo" if mime.startswith("image/") else "🎥 Video"
+                        cur = db().execute("INSERT INTO messages(sender,receiver,body,media,media_mime,media_name) VALUES(?,?,?,?,?,?) RETURNING id",
+                            (u["id"], uid, label, raw, mime, (upload.filename or "media")[:180]))
+                        db().commit()
+                        return redirect("/chat/" + str(uid))
+        elif action == "gift":
             gift = request.form.get("gift", "")
             options = {"Rose": (10, 1, "🌹"), "Heart": (50, 1, "❤️"),
                        "Diamond": (100, 2, "💎"), "Crown": (250, 5, "👑")}
@@ -831,48 +933,28 @@ def chat(uid):
                 d.rollback()
                 raise
 
-        if action == "media":
-            upload = request.files.get("media")
-            if not upload or not upload.filename:
-                abort(400, description="पहले फोटो या वीडियो चुनें।")
-            raw = upload.read(25 * 1024 * 1024 + 1)
-            if not raw:
-                abort(400, description="फाइल खाली है।")
-            mime = (upload.mimetype or "").lower()
-            is_image = mime in ("image/jpeg", "image/png", "image/webp", "image/gif")
-            is_video = mime in ("video/mp4", "video/webm", "video/quicktime", "video/3gpp")
-            limit = 10 * 1024 * 1024 if is_image else 25 * 1024 * 1024
-            if not (is_image or is_video):
-                abort(400, description="केवल JPG, PNG, WEBP, GIF फोटो या MP4, WEBM, MOV वीडियो भेजें।")
-            if len(raw) > limit:
-                abort(400, description=("फोटो 10 MB से छोटी होनी चाहिए।" if is_image else "वीडियो 25 MB से छोटा होना चाहिए।"))
-            if is_image:
-                try:
-                    with Image.open(BytesIO(raw)) as check:
-                        check.verify()
-                except (UnidentifiedImageError, OSError, ValueError):
-                    abort(400, description="फोटो फाइल सही नहीं है।")
-            safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", (upload.filename or "media")[-120:])
-            label = "[Photo]" if is_image else "[Video]"
-            db().execute("INSERT INTO messages(sender,receiver,body,media_type,media_name,media_data) VALUES(?,?,?,?,?,?)",
-                         (u["id"], uid, label, mime, safe_name, psycopg2.Binary(raw)))
-            db().commit()
+        elif action == "delete_message":
+            mid = request.form.get("message_id", type=int)
+            if mid:
+                db().execute("DELETE FROM messages WHERE id=? AND sender=? AND receiver=?", (mid, u["id"], uid))
+                db().commit()
             return redirect("/chat/" + str(uid))
 
-        body = request.form.get("body", "").strip()
-        if contact_sharing(body):
-            warning = "मोबाइल नंबर या संपर्क लिंक शेयर करना मना है। मैसेज बदलें।"
-        elif body and len(body) <= 2000:
-            db().execute(
-                "INSERT INTO messages(sender,receiver,body) VALUES(?,?,?)",
-                (u["id"], uid, body)
-            )
-            db().commit()
-            return redirect("/chat/" + str(uid))
-        elif not body:
-            warning = "पहले मैसेज लिखें।"
-        else:
-            warning = "मैसेज 2000 अक्षरों से छोटा रखें।"
+        elif action == "message":
+            body = request.form.get("body", "").strip()
+            if contact_sharing(body):
+                warning = "मोबाइल नंबर या संपर्क लिंक शेयर करना मना है। मैसेज बदलें।"
+            elif body and len(body) <= 2000:
+                db().execute(
+                    "INSERT INTO messages(sender,receiver,body) VALUES(?,?,?)",
+                    (u["id"], uid, body)
+                )
+                db().commit()
+                return redirect("/chat/" + str(uid))
+            elif not body:
+                warning = "पहले मैसेज लिखें।"
+            else:
+                warning = "मैसेज 2000 अक्षरों से छोटा रखें."
 
     msgs = db().execute("""
         SELECT * FROM messages
@@ -881,27 +963,26 @@ def chat(uid):
     """, (u["id"], uid, uid, u["id"])).fetchall()[::-1]
 
     return render_template(
-        "page.html", page="chat", p=p, msgs=msgs,
+        "page.html", page="chat", p=p, msgs=msgs, now_ts=time.time(),
         warning=warning, notice=notice, token_balance=balance(u["id"])
     )
 
 
-@app.get("/chat-media/<int:message_id>")
-def chat_media(message_id):
+@app.get("/message-media/<int:mid>")
+def message_media(mid):
     u = me()
     if not u:
         abort(401)
-    row = db().execute("SELECT sender,receiver,media_type,media_name,media_data FROM messages WHERE id=?", (message_id,)).fetchone()
-    if not row or u["id"] not in (row["sender"], row["receiver"]) or not row["media_data"]:
+    row = db().execute("""
+        SELECT media, media_mime, media_name, sender, receiver FROM messages
+        WHERE id=? AND media IS NOT NULL
+    """, (mid,)).fetchone()
+    if not row or u["id"] not in (row["sender"], row["receiver"]):
         abort(404)
-    # Re-check block relationship so blocked conversations cannot fetch old media.
-    if db().execute("SELECT 1 FROM blocks WHERE (uid=? AND other=?) OR (uid=? AND other=?)",
-                    (u["id"], row["sender"] if row["sender"] != u["id"] else row["receiver"],
-                     row["sender"] if row["sender"] != u["id"] else row["receiver"], u["id"])).fetchone():
-        abort(403)
-    return Response(bytes(row["media_data"]), mimetype=row["media_type"],
-                    headers={"Content-Disposition": "inline",
-                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+    from flask import send_file
+    return send_file(BytesIO(bytes(row["media"])), mimetype=row["media_mime"],
+                     download_name=row["media_name"] or "chat-media", as_attachment=False,
+                     conditional=True)
 
 
 @app.get("/chat/<int:uid>/updates")
@@ -909,11 +990,14 @@ def chat_updates(uid):
     """Return new messages and incoming calls for the open chat."""
     u, p = partner(uid)
     after = request.args.get("after", 0, type=int)
+    db().execute("UPDATE messages SET read_at=? WHERE sender=? AND receiver=? AND read_at IS NULL", (time.time(),uid,u["id"]))
+    db().commit()
     rows = db().execute("""
-        SELECT id, sender, receiver, body, media_type, media_name FROM messages
+        SELECT id, sender, receiver, body, (media IS NOT NULL) AS has_media, media_mime FROM messages
         WHERE sender=? AND receiver=? AND id>?
         ORDER BY id LIMIT 50
     """, (uid, u["id"], after)).fetchall()
+    seen = db().execute("SELECT id FROM messages WHERE sender=? AND receiver=? AND read_at IS NOT NULL ORDER BY id DESC LIMIT 100",(u["id"],uid)).fetchall()
     calls = []
     if u["verified"] and u["adult_verified"]:
         incoming_rows = db().execute("""
@@ -924,6 +1008,7 @@ def chat_updates(uid):
         calls = [dict(row) for row in incoming_rows]
     return {
         "messages": [dict(row) for row in rows],
+        "seen_ids": [row["id"] for row in seen],
         "calls": calls
     }
 
@@ -937,7 +1022,7 @@ def notifications():
     after_message = request.args.get("after_message", 0, type=int)
     since_call = request.args.get("since_call", time.time() - 120, type=float)
     rows = db().execute("""
-        SELECT m.id, m.sender, m.body, m.media_type, m.media_name, users.name AS sender_name
+        SELECT m.id, m.sender, m.body, users.name AS sender_name
         FROM messages m JOIN users ON users.id=m.sender
         WHERE m.receiver=? AND m.id>? AND users.banned=0
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE
@@ -955,7 +1040,8 @@ def notifications():
             ORDER BY c.created DESC LIMIT 10
         """, (u["id"], since_call)).fetchall()
         incoming_calls = [dict(row) for row in call_rows]
-    return {"messages": [dict(row) for row in rows], "calls": incoming_calls}
+    unread_count=db().execute("SELECT COUNT(*) FROM messages WHERE receiver=? AND read_at IS NULL",(u["id"],)).fetchone()[0]
+    return {"messages": [dict(row) for row in rows], "calls": incoming_calls, "unread_count": unread_count}
 
 
 @app.post("/block/<int:uid>")

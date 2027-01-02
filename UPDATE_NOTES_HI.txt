@@ -1,18 +1,27 @@
-Saathi Chat – Chat Notification & Three-Dot Menu Update
+Saathi Chat – Message + Live Camera Update
 
-Is update mein:
-1. Chat screen ke upar right side ⋮ menu diya gaya hai.
-2. Menu ke andar Block, Report aur Cancel options hain.
-3. Chat screen khuli hone par naye incoming messages ka top notification aata hai.
-4. Incoming video call ka top notification aur Call dekhein link aata hai.
-5. Home screen ka purple/blue top cover gradient hata kar clean background rakha gaya hai; Nearby, Discover, Friends, Wallet, profiles aur baaki features ko nahi hataya gaya.
-6. Gender lock aur camera-only live selfie verification wali latest backend/template files saath rakhi gayi hain.
+इस पैकेज में app.py और templates/page.html के incremental updates हैं।
 
-Install:
-- ZIP ke andar app.py ko repository root mein app.py ke roop mein rakhein.
-- templates/page.html ko templates folder mein rakhein.
-- requirements.txt ko root mein rakhein.
-- Purani files ka backup pehle bana lein.
-- GitHub push ke baad Render deploy karein.
+Message updates:
+- Seen ✓✓ read receipt: chat खोलने पर incoming message read mark होगा।
+- Photo/video चुनने पर भेजने से पहले preview।
+- अपने भेजे हुए message को Delete कर सकते हैं।
+- Online/Offline status heartbeat के आधार पर दिखेगा।
+- Bottom navigation के Message बटन पर unread counter।
+- Existing photo/video send, emoji, gifts, block/report और notifications सुरक्षित रखे गए हैं।
 
-Note: Database tables/data ko delete ya reset karne wala koi command is update mein nahi hai.
+Live camera:
+- Verified + 18+ account ही Live host/viewer बन सकता है।
+- Live room खोलकर Host को “Camera चालू करें” दबाना होगा और browser में Camera/Microphone permission Allow करनी होगी।
+- Viewers उसी Live room को खोलकर stream देखेंगे। Existing private entry tokens और live gifts बने रहेंगे।
+- WebRTC peer-to-peer + STUN इस्तेमाल होता है। कुछ mobile networks/NAT पर connection के लिए TURN server जरूरी हो सकता है; existing TURN_URL, TURN_USERNAME, TURN_PASSWORD environment variables support होते हैं।
+- Camera/Microphone के लिए HTTPS जरूरी है (Render URL HTTPS है)। Browser tab खुला रहना चाहिए; यह background/closed-app streaming या recording नहीं है।
+
+Database:
+- Safe additive migrations: messages.read_at, users.last_seen, live_signals, live_presence.
+- Existing users, messages, wallet, tokens, gifts और other data delete/reset नहीं होते।
+
+Deploy:
+- केवल app.py और templates/page.html replace करें।
+- Neon DATABASE_URL और बाकी existing Render environment variables को न बदलें।
+- ZIP को upload करने के बाद Render deploy logs देखें। Python/Jinja syntax checks पास हुए हैं; वास्तविक दो-device live camera/network test अभी बाकी है।
