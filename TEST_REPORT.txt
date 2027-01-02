@@ -1,0 +1,22 @@
+Saathi Chat update validation
+
+Passed:
+- Python compile() syntax check for app.py
+- Jinja2 template parse for templates/page.html
+- Flask route definition scan: 47 routes, no duplicate route paths
+- Required new route presence: notifications, chat, chat updates, settings, message settings, language, privacy, terms, about, support
+- Template render checks: settings, message_settings, privacy, terms, about, support, chat
+- JavaScript syntax checks (node --check) for scripts emitted by those templates
+
+Not run here:
+- Live PostgreSQL integration tests (no production DB connection used)
+- Two-account end-to-end message/call/gift tests on Render
+- Browser notification permission and device-specific tests
+
+Important behavior/limitations:
+- In-app notifications poll while the Saathi Chat website is open.
+- Browser notifications require the user to grant browser permission.
+- Notifications are not guaranteed when the website/browser is fully closed; Web Push needs a push service and VAPID configuration.
+- English language preference is saved, but a complete English translation of every existing page is not included in this update.
+- Privacy Policy and User Agreement are starter drafts and need review against actual data practices and applicable law before public launch.
+- Customer Service email appears only after SUPPORT_EMAIL is set in Render Environment.
