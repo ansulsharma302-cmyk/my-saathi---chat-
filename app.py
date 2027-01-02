@@ -25,7 +25,7 @@ app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    MAX_CONTENT_LENGTH=12 * 1024 * 1024
+    MAX_CONTENT_LENGTH=27 * 1024 * 1024
 )
 
 if os.environ.get("HTTPS") == "1":
@@ -95,7 +95,8 @@ CREATE TABLE IF NOT EXISTS selfies(
     uid BIGINT PRIMARY KEY, image BYTEA, status TEXT NOT NULL, submitted TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS messages(
-    id BIGSERIAL PRIMARY KEY, sender BIGINT, receiver BIGINT, body TEXT NOT NULL
+    id BIGSERIAL PRIMARY KEY, sender BIGINT, receiver BIGINT, body TEXT NOT NULL,
+    media_type TEXT, media_name TEXT, media_data BYTEA
 );
 CREATE TABLE IF NOT EXISTS blocks(uid BIGINT, other BIGINT, PRIMARY KEY(uid, other));
 CREATE TABLE IF NOT EXISTS reports(
@@ -165,6 +166,10 @@ with app.app_context():
     # Existing live_gifts tables may predate the gift_name field. Add it safely.
     # Existing gift rows receive a neutral label; no rows are deleted or reset.
     d.execute("ALTER TABLE live_gifts ADD COLUMN IF NOT EXISTS gift_name TEXT NOT NULL DEFAULT 'Gift'")
+    # Safe message-media migration: existing messages remain unchanged.
+    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_type TEXT")
+    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_name TEXT")
+    d.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_data BYTEA")
     d.commit()
 
     def columns(table):
@@ -760,6 +765,33 @@ def contact_sharing(message):
     return False
 
 
+@app.get("/messages")
+def messages_inbox():
+    u = me()
+    if not u:
+        return redirect("/login")
+    rows = db().execute("""
+        SELECT x.id, x.sender, x.receiver, x.body, x.media_type,
+               x.media_name, x.created_at, partner.id AS partner_id, partner.name AS partner_name,
+               EXISTS(SELECT 1 FROM profile_photos ph WHERE ph.uid=partner.id) AS profile_photo
+        FROM (
+            SELECT m.*, NULL::timestamp AS created_at,
+                   CASE WHEN m.sender=? THEN m.receiver ELSE m.sender END AS peer_id
+            FROM messages m
+            WHERE m.sender=? OR m.receiver=?
+        ) x
+        JOIN users partner ON partner.id=x.peer_id
+        WHERE partner.banned=0 AND partner.verified=1
+          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE
+              (b.uid=? AND b.other=partner.id) OR (b.uid=partner.id AND b.other=?))
+          AND x.id=(SELECT MAX(m2.id) FROM messages m2
+                    WHERE (m2.sender=? AND m2.receiver=x.peer_id)
+                       OR (m2.sender=x.peer_id AND m2.receiver=?))
+        ORDER BY x.id DESC
+    """, (u["id"],u["id"],u["id"],u["id"],u["id"],u["id"],u["id"])).fetchall()
+    return render_template("page.html", page="messages", conversations=rows)
+
+
 @app.route("/chat/<int:uid>", methods=["GET", "POST"])
 def chat(uid):
     u, p = partner(uid)
@@ -799,6 +831,34 @@ def chat(uid):
                 d.rollback()
                 raise
 
+        if action == "media":
+            upload = request.files.get("media")
+            if not upload or not upload.filename:
+                abort(400, description="पहले फोटो या वीडियो चुनें।")
+            raw = upload.read(25 * 1024 * 1024 + 1)
+            if not raw:
+                abort(400, description="फाइल खाली है।")
+            mime = (upload.mimetype or "").lower()
+            is_image = mime in ("image/jpeg", "image/png", "image/webp", "image/gif")
+            is_video = mime in ("video/mp4", "video/webm", "video/quicktime", "video/3gpp")
+            limit = 10 * 1024 * 1024 if is_image else 25 * 1024 * 1024
+            if not (is_image or is_video):
+                abort(400, description="केवल JPG, PNG, WEBP, GIF फोटो या MP4, WEBM, MOV वीडियो भेजें।")
+            if len(raw) > limit:
+                abort(400, description=("फोटो 10 MB से छोटी होनी चाहिए।" if is_image else "वीडियो 25 MB से छोटा होना चाहिए।"))
+            if is_image:
+                try:
+                    with Image.open(BytesIO(raw)) as check:
+                        check.verify()
+                except (UnidentifiedImageError, OSError, ValueError):
+                    abort(400, description="फोटो फाइल सही नहीं है।")
+            safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", (upload.filename or "media")[-120:])
+            label = "[Photo]" if is_image else "[Video]"
+            db().execute("INSERT INTO messages(sender,receiver,body,media_type,media_name,media_data) VALUES(?,?,?,?,?,?)",
+                         (u["id"], uid, label, mime, safe_name, psycopg2.Binary(raw)))
+            db().commit()
+            return redirect("/chat/" + str(uid))
+
         body = request.form.get("body", "").strip()
         if contact_sharing(body):
             warning = "मोबाइल नंबर या संपर्क लिंक शेयर करना मना है। मैसेज बदलें।"
@@ -826,13 +886,31 @@ def chat(uid):
     )
 
 
+@app.get("/chat-media/<int:message_id>")
+def chat_media(message_id):
+    u = me()
+    if not u:
+        abort(401)
+    row = db().execute("SELECT sender,receiver,media_type,media_name,media_data FROM messages WHERE id=?", (message_id,)).fetchone()
+    if not row or u["id"] not in (row["sender"], row["receiver"]) or not row["media_data"]:
+        abort(404)
+    # Re-check block relationship so blocked conversations cannot fetch old media.
+    if db().execute("SELECT 1 FROM blocks WHERE (uid=? AND other=?) OR (uid=? AND other=?)",
+                    (u["id"], row["sender"] if row["sender"] != u["id"] else row["receiver"],
+                     row["sender"] if row["sender"] != u["id"] else row["receiver"], u["id"])).fetchone():
+        abort(403)
+    return Response(bytes(row["media_data"]), mimetype=row["media_type"],
+                    headers={"Content-Disposition": "inline",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
 @app.get("/chat/<int:uid>/updates")
 def chat_updates(uid):
     """Return new messages and incoming calls for the open chat."""
     u, p = partner(uid)
     after = request.args.get("after", 0, type=int)
     rows = db().execute("""
-        SELECT id, sender, receiver, body FROM messages
+        SELECT id, sender, receiver, body, media_type, media_name FROM messages
         WHERE sender=? AND receiver=? AND id>?
         ORDER BY id LIMIT 50
     """, (uid, u["id"], after)).fetchall()
@@ -859,7 +937,7 @@ def notifications():
     after_message = request.args.get("after_message", 0, type=int)
     since_call = request.args.get("since_call", time.time() - 120, type=float)
     rows = db().execute("""
-        SELECT m.id, m.sender, m.body, users.name AS sender_name
+        SELECT m.id, m.sender, m.body, m.media_type, m.media_name, users.name AS sender_name
         FROM messages m JOIN users ON users.id=m.sender
         WHERE m.receiver=? AND m.id>? AND users.banned=0
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE
